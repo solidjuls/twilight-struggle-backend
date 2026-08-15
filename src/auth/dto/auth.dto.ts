@@ -1,20 +1,20 @@
-export interface LoginDto {
+export class LoginDto {
   mail: string;
   pwd: string;
 }
 
-export interface ImpersonateDto {
+export class ImpersonateDto {
   email: string;
 }
 
-export interface AuthResponseDto {
+export class AuthResponseDto {
   name: string;
   email: string;
   id: string;
   role: number;
 }
 
-export interface JwtPayloadDto {
+export class JwtPayloadDto {
   mail: string;
   name: string;
   role: number;
@@ -23,29 +23,63 @@ export interface JwtPayloadDto {
   exp?: number;
 }
 
-export interface UserFromTokenDto {
+export class UserFromTokenDto {
   id: number;
   playdek_name: string;
   mail: string;
   role: number;
 }
 
-export interface ResetPasswordDto {
+export class ResetPasswordDto {
   mail?: string;
   token?: string;
   pwd?: string;
   newPassword?: string;
 }
 
-export interface EmailVerifyRequestDto {
+export class CreateUserDto {
+  email: string;
+  password: string;
+  playdek_name: string;
+  first_name?: string;
+  last_name?: string;
+  role_id?: number;
+}
+
+export class RegisterUserDto {
+  email: string;
+  password: string;
+  confirmPassword: string;
+  firstName: string;
+  lastName: string;
+  playdek_name: string;
+  countryId?: string;
+  cityId?: string;
+  phoneNumber?: string;
+  preferredGamingPlatform?: string;
+  preferredGameDuration?: string;
+}
+
+export class RegisterUserResponse {
+  success: boolean;
+  message: string;
+  user: {
+    name: string;
+    email: string;
+    id: string;
+    role: number;
+  };
+}
+
+export class EmailVerifyRequestDto {
   email: string;
 }
 
-export interface EmailVerifyConfirmDto {
+export class EmailVerifyConfirmDto {
   token: string;
 }
 
-export interface EmailVerifyResponse {
+export class EmailVerifyResponse {
   success: boolean;
   message: string;
 }
