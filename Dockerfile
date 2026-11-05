@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim AS builder
+FROM node:18-bookworm-slim AS builder
 WORKDIR /app
 
 ARG DATABASE_URL="mysql://dummy:dummy@localhost:3306/dummy"
@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 # --- Production image ---
-FROM node:20-bookworm-slim
+FROM node:18-bookworm-slim
 WORKDIR /app
 
 COPY --from=builder /app/dist ./dist
