@@ -36,6 +36,7 @@ async function bootstrap() {
   const vercelDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*vercel\.app$/i;
   const cloudRunDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*run\.app$/i;
   const firebaseDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*(web\.app|firebaseapp\.com)$/i;
+  const netlifyDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*netlify\.app$/i;
 
 
   // Enable CORS for frontend communication
@@ -53,7 +54,7 @@ async function bootstrap() {
       }
 
       // 3. Check if the origin matches known hosting patterns
-      if (vercelDomainRegex.test(origin) || cloudRunDomainRegex.test(origin) || firebaseDomainRegex.test(origin)) {
+      if (vercelDomainRegex.test(origin) || cloudRunDomainRegex.test(origin) || firebaseDomainRegex.test(origin) || netlifyDomainRegex.test(origin)) {
         return callback(null, true);
       }
 
