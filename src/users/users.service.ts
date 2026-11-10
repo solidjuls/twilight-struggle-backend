@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { ShrkbotService } from '../shrkbot/shrkbot.service';
-import { hash, compare } from 'bcrypt';
+import { hash, compare } from 'bcryptjs';
 import {
   UserDto,
   UserDetailDto,

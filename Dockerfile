@@ -11,8 +11,11 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
+# Remove devDependencies after build
+RUN npm prune --omit=dev
+
 # --- Production image ---
-FROM node:18-bookworm-slim
+FROM node:18-alpine
 WORKDIR /app
 
 COPY --from=builder /app/dist ./dist
@@ -20,8 +23,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/prisma ./prisma
 
-RUN apt-get update && apt-get install -y --no-install-recommends openssl \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache openssl
 
 ENV PORT=8080
 EXPOSE 8080
