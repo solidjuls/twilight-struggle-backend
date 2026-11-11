@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 # Remove devDependencies after build
-RUN npm prune --omit=dev
+RUN npm prune --production
 
 # --- Production image ---
 FROM node:18-alpine
