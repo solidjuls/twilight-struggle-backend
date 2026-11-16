@@ -52,6 +52,7 @@
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.1.6",
     "@nestjs/swagger": "^11.4.6",
+    "@nestjs/throttler": "^6.8.0",
     "@prisma/client": "^6.17.1",
     "@types/nodemailer": "^7.0.4",
     "bcryptjs": "^3.0.2",
