@@ -6,6 +6,9 @@ export class LoginDto {
 
   @ApiProperty({ description: 'User password' })
   pwd: string;
+
+  @ApiPropertyOptional({ description: 'Remember me — persists cookie for 30 days if true' })
+  rememberMe?: boolean;
 }
 
 export class ImpersonateDto {

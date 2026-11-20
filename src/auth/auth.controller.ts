@@ -1,4 +1,5 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards, Res } from '@nestjs/common';
+import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto, ImpersonateDto, ResetPasswordDto, EmailVerifyRequestDto, EmailVerifyConfirmDto } from './dto/auth.dto';
 import { Public, CurrentUser } from './decorators/auth.decorators';
@@ -11,8 +12,19 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() loginDto: LoginDto) {
+  async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { user, token } = await this.authService.login(loginDto);
+
+    const cookieName = process.env.NEXT_PUBLIC_TOKEN_COOKIE_NAME || '__access_token__';
+    const maxAge = loginDto.rememberMe ? 2592000 : undefined;
+
+    res.cookie(cookieName, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      ...(maxAge ? { maxAge } : {}),
+    });
 
     return { user, token };
   }
