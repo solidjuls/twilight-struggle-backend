@@ -132,6 +132,9 @@ export class UpdatePlayoffWinnerDto {
   @ApiProperty({ description: 'Bracket entry ID' })
   id: number;
 
+  @ApiProperty({ description: 'Tournament ID' })
+  tournamentId: number;
+
   @ApiProperty({ description: 'User ID of the winner' })
   winnerUserId: boolean;
 }

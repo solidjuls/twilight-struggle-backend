@@ -214,9 +214,13 @@ export class ScheduleController {
   }
 
   @Put()
-  async addSchedule(@Body() body: { data: CreateScheduleDto }) {
+  async addSchedule(@Body() body: { data: CreateScheduleDto }, @CurrentUser() user: JwtPayloadDto) {
     try {
       const { usa, ussr, t, d, gc, randomSides, best_of } = body.data;
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(t)))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
 
       if (best_of !== undefined && best_of !== null && ![1, 3, 5, 7].includes(best_of)) {
         throw new HttpException(
@@ -246,7 +250,12 @@ export class ScheduleController {
   }
 
   @Put('create-schedules-bulk')
-  async addSchedulesBulk(@Body() body: { data: CreateScheduleDto[] }) {
+  async addSchedulesBulk(@Body() body: { data: CreateScheduleDto[] }, @CurrentUser() user: JwtPayloadDto) {
+    const tournamentId = body.data[0]?.t;
+    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
     const results: any[] = [];
     try {
       for (const item of body.data) {
@@ -296,9 +305,15 @@ export class ScheduleController {
   @Patch()
   async replaceOrDeletePlayer(
     @Body() body: { data: ReplacePlayersDto | DeletePlayerDto },
+    @CurrentUser() user: JwtPayloadDto,
   ) {
     try {
       const data = body.data;
+      const tournamentId = 't' in data ? Number(data.t) : undefined;
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), tournamentId))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
 
       // Check if this is a delete operation
       if ('u' in data && data.u) {
@@ -336,8 +351,20 @@ export class ScheduleController {
   }
 
   @Delete(':id')
-  async deleteSchedule(@Param('id') id: string) {
+  async deleteSchedule(
+    @Param('id') id: string,
+    @Query('tournamentId') tournamentId: string,
+    @CurrentUser() user: JwtPayloadDto,
+  ) {
     try {
+      if (!tournamentId) {
+        throw new HttpException('tournamentId query parameter is required', HttpStatus.BAD_REQUEST);
+      }
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
+
       const result = await this.scheduleService.deleteSchedule(Number(id));
       return {
         success: result.success,

@@ -7,6 +7,7 @@ import {
   Param,
   HttpException,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { PlayoffsService } from './playoffs.service';
 import { ScheduleService } from '../schedule/schedule.service';
@@ -25,8 +26,12 @@ import {
   UpdatePlayoffWinnerResultDto,
 } from './dto/playoffs.dto';
 import { Public } from 'src/auth/decorators/auth.decorators';
+import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
+import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
+import { JwtPayloadDto } from 'src/auth/dto/auth.dto';
 
 @Controller('playoffs')
+@UseGuards(JwtAuthGuard)
 export class PlayoffsController {
   constructor(
     private readonly playoffsService: PlayoffsService,
@@ -52,8 +57,13 @@ export class PlayoffsController {
   @Post()
   async createPlayoffBracket(
     @Body() body: PlayoffEntryDto[],
+    @CurrentUser() user: JwtPayloadDto,
   ): Promise<CreatePlayoffBracketResultDto> {
     try {
+      const tournamentId = body[0]?.tournamentId;
+      if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
       return await this.playoffsService.createPlayoffBracket(body);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -74,8 +84,13 @@ export class PlayoffsController {
   @Put()
   async updatePlayoffBracket(
     @Body() body: PlayoffEntryDto[],
+    @CurrentUser() user: JwtPayloadDto,
   ): Promise<UpdatePlayoffBracketResultDto> {
     try {
+      const tournamentId = body[0]?.tournamentId;
+      if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
       return await this.playoffsService.updatePlayoffBracket(body);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -96,8 +111,12 @@ export class PlayoffsController {
   @Put('winner')
   async updatePlayoffWinner(
     @Body() body: UpdatePlayoffWinnerDto,
+    @CurrentUser() user: JwtPayloadDto,
   ): Promise<UpdatePlayoffWinnerResultDto> {
     try {
+      if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, body.tournamentId))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
       return await this.playoffsService.updatePlayoffWinner(body);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -166,9 +185,14 @@ export class PlayoffsController {
   @Post('schedule')
   async createPlayoffSchedule(
     @Body() body: CreatePlayoffScheduleDto,
+    @CurrentUser() user: JwtPayloadDto,
   ): Promise<CreatePlayoffScheduleResultDto> {
     try {
       const { usaPlayerId, ussrPlayerId, usaSeed, ussrSeed, tournamentId, randomSides, bo, due_date } = body;
+
+      if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+      }
 
       // Validate required fields
       if (!usaPlayerId || !ussrPlayerId || !tournamentId || !due_date) {

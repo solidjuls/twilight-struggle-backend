@@ -125,12 +125,16 @@ export class TournamentsController {
 
   // PUT /api/tournaments - Update tournament details
   @Put()
-  async updateTournamentFull(@Body() body: UpdateTournamentDto) {
+  async updateTournamentFull(@Body() body: UpdateTournamentDto, @CurrentUser() user: JwtPayloadDto) {
     try {
       const { id, tournamentName, status, waitlist, startingDate, description } = body;
 
       if (!id) {
         throw new HttpException('Missing tournament ID', HttpStatus.BAD_REQUEST);
+      }
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
       }
 
       const updateData: any = {};
@@ -151,10 +155,14 @@ export class TournamentsController {
     }
   }
 
-  // PATCH /api/tournaments - Create new tournament
+  // PATCH /api/tournaments - Create new tournament (superadmin only)
   @Patch()
-  async createTournament(@Body() body: CreateTournamentDto) {
+  async createTournament(@Body() body: CreateTournamentDto, @CurrentUser() user: JwtPayloadDto) {
     try {
+      if (user.role !== 1) {
+        throw new HttpException('Only superadmins can create tournaments', HttpStatus.FORBIDDEN);
+      }
+
       const { tournamentName, status, waitlist, admins, startingDate, description } = body;
 
       if (!tournamentName || !status) {
@@ -182,10 +190,14 @@ export class TournamentsController {
 
   // DELETE /api/tournaments/:id - Delete tournament
   @Delete(':id')
-  async deleteTournament(@Param('id') id: string) {
+  async deleteTournament(@Param('id') id: string, @CurrentUser() user: JwtPayloadDto) {
     try {
       if (!id) {
         throw new HttpException('Invalid or missing ID', HttpStatus.BAD_REQUEST);
+      }
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
       }
 
       const removed = await this.tournamentsService.deleteTournament(id);
@@ -254,6 +266,10 @@ export class TournamentsController {
 
       if (!body.registrationId) {
         throw new HttpException('Registration ID is required', HttpStatus.BAD_REQUEST);
+      }
+
+      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), parseInt(tournamentId)))) {
+        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
       }
 
       await this.tournamentsService.forfeitPlayer(
@@ -570,12 +586,15 @@ export class TournamentsController {
     }
   }
 
-  @Public()
   @Post(':id/bulk-register')
   async bulkRegisterUsers(@Param('id') tournamentId: string, @CurrentUser() user: JwtPayloadDto) {
     const id = parseInt(tournamentId);
     if (isNaN(id)) {
       throw new HttpException('Invalid tournament ID', HttpStatus.BAD_REQUEST);
+    }
+
+    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), id))) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
     try {
@@ -718,9 +737,12 @@ export class TournamentsController {
     };
   }
 
-  @Public()
   @Post('migrate')
-  async migrateRegistrationUserIds() {
+  async migrateRegistrationUserIds(@CurrentUser() user: JwtPayloadDto) {
+    if (user.role !== 1) {
+      throw new HttpException('Only superadmins can run migrations', HttpStatus.FORBIDDEN);
+    }
+
     try {
       const result = await this.tournamentsService.migrateRegistrationUserIds();
       return {
