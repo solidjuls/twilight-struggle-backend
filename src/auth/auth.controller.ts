@@ -1,7 +1,7 @@
 import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
-import { LoginDto, ImpersonateDto, ResetPasswordDto, EmailVerifyRequestDto, EmailVerifyConfirmDto } from './dto/auth.dto';
+import { LoginDto, ImpersonateDto, ResetPasswordDto } from './dto/auth.dto';
 import { Public, CurrentUser } from './decorators/auth.decorators';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
@@ -79,20 +79,6 @@ export class AuthController {
     }
 
     return { success: false };
-  }
-
-  @Public()
-  @Post('email-verify')
-  @HttpCode(HttpStatus.OK)
-  async requestEmailVerification(@Body() body: { email: string }) {
-    return this.authService.requestEmailVerification(body.email);
-  }
-
-  @Public()
-  @Post('email-verify/confirm')
-  @HttpCode(HttpStatus.OK)
-  async confirmEmailVerification(@Body() body: { token: string }) {
-    return this.authService.confirmEmailVerification(body.token);
   }
 
   @Public()

@@ -148,21 +148,3 @@ export class RegisterUserResponse {
     role: number;
   };
 }
-
-export class EmailVerifyRequestDto {
-  @ApiProperty({ description: 'Email address to verify' })
-  email: string;
-}
-
-export class EmailVerifyConfirmDto {
-  @ApiProperty({ description: 'Email verification token' })
-  token: string;
-}
-
-export class EmailVerifyResponse {
-  @ApiProperty({ description: 'Whether the verification was successful' })
-  success: boolean;
-
-  @ApiProperty({ description: 'Response message' })
-  message: string;
-}

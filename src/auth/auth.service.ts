@@ -4,7 +4,7 @@ import { compare, hash } from 'bcryptjs';
 import * as crypto from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { EmailService, SMTPConfig } from '../email/email.service';
-import { LoginDto, AuthResponseDto, JwtPayloadDto, ResetPasswordDto, EmailVerifyRequestDto, EmailVerifyConfirmDto, EmailVerifyResponse } from './dto/auth.dto';
+import { LoginDto, AuthResponseDto, JwtPayloadDto, ResetPasswordDto } from './dto/auth.dto';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
@@ -70,11 +70,6 @@ export class AuthService {
 
     if (!user) {
       throw new UnauthorizedException("User doesn't exist.");
-    }
-
-    // Check if user's email is verified
-    if (!user.email_verified_at) {
-      throw new UnauthorizedException("Cannot impersonate user: email not verified.");
     }
 
     // Check if user is banned
@@ -265,170 +260,6 @@ export class AuthService {
       return decrypted;
     } catch (error) {
       throw new BadRequestException('Invalid token');
-    }
-  }
-
-  async requestEmailVerification(email: string): Promise<EmailVerifyResponse> {
-    // Find user by email
-    const user = await this.databaseService.users.findFirst({
-      where: { email },
-      select: { id: true, email: true, first_name: true, email_verified_at: true }
-    });
-
-    if (!user) {
-      // Don't reveal if user exists or not for security
-      return {
-        success: true,
-        message: 'If an account with this email exists, a verification email has been sent.'
-      };
-    }
-
-    // Check if email is already verified
-    if (user.email_verified_at) {
-      return {
-        success: false,
-        message: 'Email is already verified. You can log in to your account.'
-      };
-    }
-
-    // Generate verification token
-    const verificationToken = this.generateEmailVerificationToken(email);
-    const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/email-verify/${verificationToken}`;
-
-    // Get SMTP configuration from environment variables
-    const smtpConfig: SMTPConfig = {
-      host: process.env.SMTP_HOST || 'localhost',
-      port: parseInt(process.env.SMTP_PORT || '587'),
-      secure: process.env.SMTP_SECURE === 'true',
-      user: process.env.SMTP_USER_JUNTA || '',
-      password: process.env.SMTP_PWD_JUNTA || '',
-    };
-
-    // Check if SMTP is configured
-    if (!smtpConfig.host || !smtpConfig.user || !smtpConfig.password) {
-      // Fallback to console logging if SMTP is not configured
-      console.log('📧 EMAIL VERIFICATION REQUEST (SMTP not configured)');
-      console.log('===============================');
-      console.log(`To: ${email}`);
-      console.log(`Name: ${user.first_name || 'User'}`);
-      console.log(`Verification URL: ${verificationUrl}`);
-      console.log('===============================');
-
-      return {
-        success: false,
-        message: 'Error sending email.'
-      };
-    }
-
-    // Send verification email using email service
-    try {
-      const emailSent = await this.emailService.sendVerificationEmail(
-        email,
-        user.first_name || 'User',
-        verificationUrl,
-        smtpConfig
-      );
-
-      if (emailSent) {
-        return {
-          success: true,
-          message: 'Verification email sent! Please check your inbox and click the verification link.'
-        };
-      } else {
-        return {
-          success: false,
-          message: 'Failed to send verification email. Please try again later.'
-        };
-      }
-    } catch (error) {
-      console.error('Email sending error:', error);
-      return {
-        success: false,
-        message: 'Failed to send verification email. Please try again later.'
-      };
-    }
-  }
-
-  async confirmEmailVerification(token: string): Promise<EmailVerifyResponse> {
-    try {
-      // Decrypt and validate the token
-      const decrypted = this.decryptEmailVerificationToken(token);
-      const values = decrypted.split('#');
-
-      if (values.length !== 2) {
-        throw new BadRequestException('Invalid verification token format');
-      }
-
-      const email = values[0];
-      const timestamp = parseInt(values[1]);
-
-      // Check if token is expired (24 hours)
-      const tokenAge = Date.now() - timestamp;
-      const maxAge = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-
-      if (tokenAge > maxAge) {
-        return {
-          success: false,
-          message: 'Verification link has expired. Please request a new verification email.'
-        };
-      }
-
-      // Find user by email
-      const user = await this.databaseService.users.findFirst({
-        where: { email },
-        select: { id: true, email: true, email_verified_at: true }
-      });
-
-      if (!user) {
-        return {
-          success: false,
-          message: 'User not found. The verification link may be invalid.'
-        };
-      }
-
-      // Check if already verified
-      if (user.email_verified_at) {
-        return {
-          success: true,
-          message: 'Email is already verified. You can log in to your account.'
-        };
-      }
-
-      // Update email_verified_at field with current timestamp
-      await this.databaseService.users.update({
-        where: { email },
-        data: {
-          email_verified_at: new Date().toISOString()
-        }
-      });
-
-      console.log(`✅ Email verified successfully for user: ${email}`);
-
-      return {
-        success: true,
-        message: 'Your email has been successfully verified! You can now log in to your account.'
-      };
-
-    } catch (error) {
-      console.error('Email verification error:', error);
-      return {
-        success: false,
-        message: 'Invalid or expired verification link. Please request a new verification email.'
-      };
-    }
-  }
-
-  private generateEmailVerificationToken(email: string): string {
-    const timestamp = Date.now();
-    const data = `${email}#${timestamp}`;
-    return Buffer.from(data).toString('base64');
-  }
-
-  private decryptEmailVerificationToken(token: string): string {
-    try {
-      return Buffer.from(token, 'base64').toString('utf-8');
-    } catch (error) {
-      throw new BadRequestException('Invalid verification token format');
     }
   }
 }

@@ -273,21 +273,8 @@ export class GamesController {
   @Post('submit')
   async submitGame(@Body() submitGameRequest: SubmitGameRequestDto, @CurrentUser() user: JwtPayloadDto) {
     try {
-      // Check email verification
-      const emailStatus = await this.usersService.checkEmailVerified(user.id);
-      if (!emailStatus.verified || emailStatus.banned) {
-        throw new HttpException(
-          {
-            message: 'Email not verified',
-            code: 'EMAIL_NOT_VERIFIED',
-            error: 'Your email address is not verified. Please verify your email to submit game results.',
-          },
-          HttpStatus.FORBIDDEN,
-        );
-      }
-
       const data = submitGameRequest.data;
-      
+
       const result = await this.gamesService.submitGame(submitGameRequest.data);
 
       if (result && submitGameRequest.data.scheduleId) {
