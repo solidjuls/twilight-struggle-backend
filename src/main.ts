@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter';
 
 async function bootstrap() {
   console.log('DATABASE_URL is set:', !!process.env.DATABASE_URL);
@@ -10,6 +11,8 @@ async function bootstrap() {
   console.log('DATABASE_URL starts with:', process.env.DATABASE_URL?.substring(0, 30));
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  app.useGlobalFilters(new ThrottlerExceptionFilter());
 
   // Configure body parser to handle large payloads (for CSV uploads)
   // Increase limits to support large CSV files

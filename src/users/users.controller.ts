@@ -103,12 +103,13 @@ export class UsersController {
   }
 
   @Get(':id')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async getUserById(
     @Param('id') id: string,
   ): Promise<UserDetailDto> {
     try {
       const userData = await this.usersService.getUserById(id);
-      
+
       if (!userData) {
         throw new HttpException(
           'User not found',
