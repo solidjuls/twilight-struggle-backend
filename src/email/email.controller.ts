@@ -157,6 +157,13 @@ export class EmailController {
     };
 
     const results = [];
+    const transporter = this.emailService.createTransporter(smtpConfig);
+
+    try {
+      await transporter.verify();
+    } catch (error) {
+      return { success: false, total: reminders.length, results: [], error: error.message };
+    }
 
     for (const reminder of reminders) {
       const destEmails = [reminder.usaEmail, reminder.ussrEmail].filter(Boolean);
@@ -174,6 +181,7 @@ export class EmailController {
           reminder.ussrPlaydekName,
           reminder.ussrTimezone,
           smtpConfig,
+          transporter,
         );
 
         results.push({
@@ -188,6 +196,8 @@ export class EmailController {
         });
       }
     }
+
+    transporter.close();
 
     return {
       success: true,
@@ -225,6 +235,13 @@ export class EmailController {
 
     const results = [];
     const bodyType = body.bothOp ? 'both-op' : 'ghost-op';
+    const transporter = this.emailService.createTransporter(smtpConfig);
+
+    try {
+      await transporter.verify();
+    } catch (error) {
+      return { success: false, total: body.data.length, results: [], error: error.message };
+    }
 
     for (const reminder of body.data) {
       try {
@@ -234,6 +251,7 @@ export class EmailController {
           reminder.gameCode,
           smtpConfig,
           bodyType,
+          transporter,
         );
 
         results.push({
@@ -250,6 +268,8 @@ export class EmailController {
         });
       }
     }
+
+    transporter.close();
 
     return {
       success: true,

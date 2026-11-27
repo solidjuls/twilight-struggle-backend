@@ -164,6 +164,7 @@ If you encounter any difficulties in contacting the other player, please report 
     gameCode: string,
     smtpConfig: SMTPConfig,
     bodyType: 'ghost-op' | 'both-op' = 'ghost-op',
+    existingTransporter?: Transporter,
   ) {
     const subject = `ITSL Season 16 - Game ${gameCode} is due`;
     const html = bodyType === 'both-op'
@@ -177,7 +178,7 @@ If you encounter any difficulties in contacting the other player, please report 
       html,
     };
 
-    return this.sendEmail(email, smtpConfig);
+    return this.sendEmail(email, smtpConfig, existingTransporter);
   }
 
   async sendReminderEmail(
@@ -192,6 +193,7 @@ If you encounter any difficulties in contacting the other player, please report 
     ussrPlaydek: string,
     ussrTimezone: string,
     smtpConfig: SMTPConfig,
+    existingTransporter?: Transporter,
   ) {
     const daysLeftText = daysLeft < 0
       ? `is due ${Math.abs(daysLeft)} days`
@@ -223,38 +225,34 @@ If you encounter any difficulties in contacting the other player, please report 
       ),
     };
 
-    return this.sendEmail(email, smtpConfig);
+    return this.sendEmail(email, smtpConfig, existingTransporter);
   }
 
-  /**
-   * Send email using provided SMTP configuration
-   * @param emailOptions - Email content and recipients
-   * @param smtpConfig - SMTP server configuration
-   * @returns Promise<boolean> - Success status
-   */
-  async sendEmail(emailOptions: EmailOptions, smtpConfig: SMTPConfig): Promise<boolean> {
-    console.log("emailOptions", smtpConfig);
+  createTransporter(smtpConfig: SMTPConfig): Transporter {
+    return nodemailer.createTransport({
+      service: "gmail",
+      port: smtpConfig.port,
+      secure: smtpConfig.secure,
+      auth: {
+        user: smtpConfig.user,
+        pass: smtpConfig.password,
+      },
+      pool: true,
+      tls: {
+        rejectUnauthorized: false,
+      },
+    });
+  }
+
+  async sendEmail(emailOptions: EmailOptions, smtpConfig: SMTPConfig, existingTransporter?: Transporter): Promise<boolean> {
     try {
-      // Create transporter with provided SMTP config
-      const transporter: Transporter = nodemailer.createTransport({
-        service: "gmail",
-        port: smtpConfig.port,
-        secure: smtpConfig.secure, // true for 465, false for other ports
-        auth: {
-          user: smtpConfig.user,
-          pass: smtpConfig.password,
-        },
-        // Additional options for better compatibility
-        tls: {
-          rejectUnauthorized: false, // Allow self-signed certificates
-        },
-      });
+      const transporter = existingTransporter ?? this.createTransporter(smtpConfig);
 
-      // Verify SMTP connection
-      await transporter.verify();
-      this.logger.log(`SMTP connection verified for ${smtpConfig.host}`);
+      if (!existingTransporter) {
+        await transporter.verify();
+        this.logger.log(`SMTP connection verified for ${smtpConfig.host}`);
+      }
 
-      // Prepare email data
       const mailOptions = {
         from: `"Twilight Struggle" <${smtpConfig.user}>`,
         to: emailOptions.to.join(', '),
@@ -263,12 +261,11 @@ If you encounter any difficulties in contacting the other player, please report 
         html: emailOptions.html,
       };
 
-      // Send email
       const info = await transporter.sendMail(mailOptions);
-      
+
       this.logger.log(`Email sent successfully to ${emailOptions.to.join(', ')}`);
       this.logger.log(`Message ID: ${info.messageId}`);
-      
+
       return true;
 
     } catch (error) {

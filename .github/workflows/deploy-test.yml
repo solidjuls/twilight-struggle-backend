@@ -1,0 +1,71 @@
+name: Deploy to Test (Cloud Run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to deploy (uses the image already built by Preview Deploy)'
+        required: true
+        type: string
+
+env:
+  PROJECT_ID: api-cron-service
+  REGION: us-central1
+  IMAGE: gcr.io/api-cron-service/twilight-struggle-backend
+  SERVICE_NAME: twilight-struggle-backend-test
+
+jobs:
+  deploy-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Get PR head SHA
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA=$(gh pr view ${{ inputs.pr_number }} --json headRefOid --jq '.headRefOid')
+          echo "sha=$SHA" >> $GITHUB_OUTPUT
+          echo "Deploying PR #${{ inputs.pr_number }} @ ${SHA:0:7}"
+
+      - name: Deploy to Cloud Run (test)
+        run: |
+          IMAGE_TAG="pr-${{ inputs.pr_number }}-${{ steps.pr.outputs.sha }}"
+          echo "Using image: ${{ env.IMAGE }}:${IMAGE_TAG}"
+
+          gcloud run deploy ${{ env.SERVICE_NAME }} \
+            --image ${{ env.IMAGE }}:${IMAGE_TAG} \
+            --platform managed \
+            --region ${{ env.REGION }} \
+            --project ${{ env.PROJECT_ID }} \
+            --allow-unauthenticated \
+            --port 8080 \
+            --memory 512Mi \
+            --cpu 1 \
+            --min-instances 0 \
+            --max-instances 3 \
+            --set-env-vars "NODE_ENV=production,NEXT_PUBLIC_TOKEN_COOKIE_NAME=__access_token__,JWT_EXPIRES_IN=60d,NEXT_PUBLIC_MAINTENANCE_MODE=false,NEXT_PUBLIC_API_URL=http://localhost:4002/api,NEXT_PUBLIC_URL=http://localhost:3000,SMTP_FROM=i.twilightstruggle@gmail.com,SMTP_USER=i.twilightstruggle@gmail.com,SMTP_USER_JUNTA=its.junta@gmail.com,SMTP_FROM_JUNTA=its.junta@gmail.com" \
+            --set-secrets "DATABASE_URL=test-DATABASE_URL:latest,JWT_SECRET=test-JWT_SECRET:latest,SMTP_HOST_RESET_PWD=test-SMTP_HOST_RESET_PWD:latest,SMTP_PWD_JUNTA=test-SMTP_PWD_JUNTA:latest,TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET=test-TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET:latest"
+
+      - name: Get test URL
+        id: url
+        run: |
+          URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
+            --region ${{ env.REGION }} \
+            --format 'value(status.url)')
+          echo "url=$URL" >> $GITHUB_OUTPUT
+
+      - name: Summary
+        run: |
+          echo "## ✅ Deployed to test" >> $GITHUB_STEP_SUMMARY
+          echo "**PR:** #${{ inputs.pr_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** \`${{ steps.pr.outputs.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**URL:** ${{ steps.url.outputs.url }}" >> $GITHUB_STEP_SUMMARY
