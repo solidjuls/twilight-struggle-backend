@@ -14,6 +14,7 @@ import {
   PlayerRatingListResponse,
   PlayerRatingHistoryDto,
 } from './dto/rating.dto';
+import { logError } from '../common/utils/error-logger';
 
 @Controller('rating')
 @UseGuards(JwtAuthGuard)
@@ -56,7 +57,7 @@ export class RatingController {
 
       return result;
     } catch (error) {
-      console.error('[Rating GET]', error);
+      logError('Rating GET', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -97,7 +98,7 @@ export class RatingController {
 
       return serializedData;
     } catch (error) {
-      console.error('[Rating GET]', error);
+      logError('Rating GET', error);
       if (error instanceof HttpException) {
         throw error;
       }

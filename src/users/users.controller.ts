@@ -27,6 +27,7 @@ import {
   UpdatePasswordDto,
   BanUserDto,
 } from './dto/users.dto';
+import { logError } from '../common/utils/error-logger';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -79,7 +80,7 @@ export class UsersController {
 
       return result;
     } catch (error) {
-      console.error('[Users GET]', error);
+      logError('Users GET', error);
       throw new HttpException(
         'Internal Server Error',
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -119,7 +120,7 @@ export class UsersController {
 
       return userData;
     } catch (error) {
-      console.error('[Users GET by ID]', error);
+      logError('Users GET by ID', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -147,7 +148,7 @@ export class UsersController {
 
       return { message: 'User updated successfully' };
     } catch (error) {
-      console.error('[Users POST]', error);
+      logError('Users POST', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -176,7 +177,7 @@ export class UsersController {
 
       return { message: 'User created successfully' };
     } catch (error) {
-      console.error('[Users PUT]', error);
+      logError('Users PUT', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -204,7 +205,7 @@ export class UsersController {
 
       return { message: 'Password updated successfully' };
     } catch (error) {
-      console.error('[Users POST update-password]', error);
+      logError('Users POST update-password', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -243,7 +244,7 @@ export class UsersController {
         message: banData.banned ? 'User banned successfully' : 'User unbanned successfully'
       };
     } catch (error) {
-      console.error('[Users PATCH ban]', error);
+      logError('Users PATCH ban', error);
       if (error instanceof HttpException) {
         throw error;
       }

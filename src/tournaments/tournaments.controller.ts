@@ -28,6 +28,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/auth.decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
+import { logError } from '../common/utils/error-logger';
 import { UsersService } from 'src/users/users.service';
 
 @Controller('tournaments')
@@ -69,7 +70,7 @@ export class TournamentsController {
       return [];
       
     } catch (error) {
-      console.error("TOURNAMENT GET API Error:", error);
+      logError('TOURNAMENT GET API', error);
       throw new HttpException(
         'Internal Server Error',
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -102,7 +103,7 @@ export class TournamentsController {
 
       throw new HttpException('Missing required parameters', HttpStatus.BAD_REQUEST);
     } catch (error) {
-      console.error("TOURNAMENT POST API Error:", error);
+      logError('TOURNAMENT POST API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -134,7 +135,7 @@ export class TournamentsController {
       const updated = await this.tournamentsService.updateTournamentFull(Number(id), updateData);
       return updated;
     } catch (error) {
-      console.error("TOURNAMENT PUT API Error:", error);
+      logError('TOURNAMENT PUT API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -167,7 +168,7 @@ export class TournamentsController {
       });
       return created;
     } catch (error) {
-      console.error("TOURNAMENT PATCH API Error:", error);
+      logError('TOURNAMENT PATCH API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -190,7 +191,7 @@ export class TournamentsController {
       const removed = await this.tournamentsService.deleteTournament(id);
       return { id: removed.id };
     } catch (error) {
-      console.error("TOURNAMENT DELETE API Error:", error);
+      logError('TOURNAMENT DELETE API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -231,7 +232,7 @@ export class TournamentsController {
         result
       };
     } catch (error) {
-      console.error("TOURNAMENT UNREGISTER API Error:", error);
+      logError('TOURNAMENT UNREGISTER API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -268,7 +269,7 @@ export class TournamentsController {
         message: 'Player has been forfeited from the tournament',
       };
     } catch (error) {
-      console.error("TOURNAMENT FORFEIT API Error:", error);
+      logError('TOURNAMENT FORFEIT API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -294,7 +295,7 @@ export class TournamentsController {
 
       return admins;
     } catch (error) {
-      console.error("GET TOURNAMENT ADMINS API Error:", error);
+      logError('GET TOURNAMENT ADMINS API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -338,7 +339,7 @@ export class TournamentsController {
         message: 'Successfully added tournament admin',
       };
     } catch (error) {
-      console.error("ADD TOURNAMENT ADMIN API Error:", error);
+      logError('ADD TOURNAMENT ADMIN API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -383,7 +384,7 @@ export class TournamentsController {
         result
       };
     } catch (error) {
-      console.error("REMOVE TOURNAMENT ADMIN API Error:", error);
+      logError('REMOVE TOURNAMENT ADMIN API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -402,7 +403,7 @@ export class TournamentsController {
       const waitlistPlayers = await this.tournamentsService.getWaitlistPlayers(tournamentId, userRole, userId);
       return waitlistPlayers;
     } catch (error) {
-      console.error("TOURNAMENT WAITLIST GET API Error:", error);
+      logError('TOURNAMENT WAITLIST GET API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -427,7 +428,7 @@ export class TournamentsController {
         message: 'Successfully added to waitlist',
       };
     } catch (error) {
-      console.error("TOURNAMENT WAITLIST ADD API Error:", error);
+      logError('TOURNAMENT WAITLIST ADD API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -456,7 +457,7 @@ export class TournamentsController {
         return result;
       }
     } catch (error) {
-      console.error("TOURNAMENT WAITLIST REMOVE API Error:", error);
+      logError('TOURNAMENT WAITLIST REMOVE API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -491,7 +492,7 @@ export class TournamentsController {
         tournament: result,
       };
     } catch (error) {
-      console.error("TOURNAMENT WAITLIST TOGGLE API Error:", error);
+      logError('TOURNAMENT WAITLIST TOGGLE API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -506,7 +507,7 @@ export class TournamentsController {
       const tournaments = await this.tournamentsService.getUserRegisteredTournaments(user.id.toString());
       return tournaments;
     } catch (error) {
-      console.error("GET USER REGISTERED TOURNAMENTS API Error:", error);
+      logError('GET USER REGISTERED TOURNAMENTS API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -521,7 +522,7 @@ export class TournamentsController {
       const tournaments = await this.tournamentsService.getUserAdminTournaments(user.id.toString());
       return tournaments;
     } catch (error) {
-      console.error("GET USER ADMIN TOURNAMENTS API Error:", error);
+      logError('GET USER ADMIN TOURNAMENTS API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -538,7 +539,7 @@ export class TournamentsController {
       console.log("asdadasd", result)
       return result;
     } catch (error) {
-      console.error("GET USER AVAILABLE TOURNAMENTS WITH SCHEDULE API Error:", error);
+      logError('GET USER AVAILABLE TOURNAMENTS WITH SCHEDULE API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -565,7 +566,7 @@ export class TournamentsController {
       const result = await this.tournamentsService.updateTournamentStatus(tournamentId, status, user);
       return result;
     } catch (error) {
-      console.error("UPDATE TOURNAMENT STATUS API Error:", error);
+      logError('UPDATE TOURNAMENT STATUS API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -663,7 +664,7 @@ export class TournamentsController {
       const result = await this.tournamentsService.getGameResultsForTextGeneration(from, to, parsedTournamentId, videoFilter);
       return result;
     } catch (error) {
-      console.error("GENERATE RESULT TEXT API Error:", error);
+      logError('GENERATE RESULT TEXT API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -707,7 +708,7 @@ export class TournamentsController {
 
       return ratings;
     } catch (error) {
-      console.error("GET PLAYERS RATINGS API Error:", error);
+      logError('GET PLAYERS RATINGS API', error);
       throw new HttpException(
         error.message || 'Internal Server Error',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -738,7 +739,7 @@ export class TournamentsController {
         ...result
       };
     } catch (error) {
-      console.error("MIGRATION API Error:", error);
+      logError('MIGRATION API', error);
       throw new HttpException(
         error.message || 'Migration failed',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR,
