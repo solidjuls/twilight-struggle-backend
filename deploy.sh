@@ -32,7 +32,7 @@ ENV_VARS=(
 if [[ "${ENV}" == "prod" ]]; then
   ENV_VARS+=(
     "NEXT_PUBLIC_API_URL=https://twilight-struggle-backend-9hb8t12ud-solidjuls-projects.vercel.app/api"
-    "NEXT_PUBLIC_URL=https://your-prod-frontend.com"
+    "NEXT_PUBLIC_URL=https://twilight-struggle.com"
   )
 else
   ENV_VARS+=(
