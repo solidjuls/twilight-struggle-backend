@@ -26,10 +26,7 @@ ENV_VARS=(
   "NEXT_PUBLIC_TOKEN_COOKIE_NAME=__access_token__"
   "JWT_EXPIRES_IN=60d"
   "NEXT_PUBLIC_MAINTENANCE_MODE=false"
-  "SMTP_FROM=i.twilightstruggle@gmail.com"
-  "SMTP_USER=i.twilightstruggle@gmail.com"
   "SMTP_USER_JUNTA=its.junta@gmail.com"
-  "SMTP_FROM_JUNTA=its.junta@gmail.com"
 )
 
 if [[ "${ENV}" == "prod" ]]; then
@@ -50,7 +47,6 @@ fi
 SECRETS=(
   "DATABASE_URL=${ENV}-DATABASE_URL:latest"
   "JWT_SECRET=${ENV}-JWT_SECRET:latest"
-  "SMTP_HOST_RESET_PWD=${ENV}-SMTP_HOST_RESET_PWD:latest"
   "SMTP_PWD_JUNTA=${ENV}-SMTP_PWD_JUNTA:latest"
   "TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET=${ENV}-TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET:latest"
 )
