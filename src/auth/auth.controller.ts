@@ -32,9 +32,14 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout() {
-    // Token invalidation would be handled client-side by removing the token
-    // For server-side invalidation, you would need a token blacklist
+  async logout(@Res({ passthrough: true }) res: Response) {
+    const cookieName = process.env.NEXT_PUBLIC_TOKEN_COOKIE_NAME || '__access_token__';
+    res.clearCookie(cookieName, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+    });
     return { success: true };
   }
 
