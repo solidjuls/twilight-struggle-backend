@@ -19,6 +19,9 @@ import { HallOfFameModule } from './hall-of-fame/hall-of-fame.module';
 import { PlayoffsModule } from './playoffs/playoffs.module';
 import { HomepageModule } from './homepage/homepage.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { TasksModule } from './tasks/tasks.module';
+import { TaskQueueModule } from './task-queue/task-queue.module';
+import { EmailLogModule } from './email-log/email-log.module';
 
 @Module({
   imports: [
@@ -43,6 +46,9 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
     HallOfFameModule,
     PlayoffsModule,
     HomepageModule,
+    TaskQueueModule,
+    EmailLogModule,
+    TasksModule,
   ],
   controllers: [AppController],
   providers: [

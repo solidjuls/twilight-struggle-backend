@@ -319,3 +319,17 @@ enum tournaments_type {
   playoff
   league
 }
+
+model email_log {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  sent_at        DateTime  @default(now()) @db.Timestamp(0)
+  recipient      String    @db.VarChar(255)
+  email_type     String    @db.VarChar(50)
+  success        Boolean
+  game_code      String?   @db.VarChar(100)
+  usa_player_id  BigInt?   @db.UnsignedBigInt
+  ussr_player_id BigInt?   @db.UnsignedBigInt
+
+  @@index([game_code, usa_player_id, ussr_player_id, email_type], map: "email_log_reminder_dedup_index")
+  @@index([sent_at], map: "email_log_sent_at_index")
+}

@@ -890,4 +890,71 @@ export class ScheduleService {
       dueDate: s.due_date.toISOString(),
     }));
   }
+
+  async getReminderEligibleSchedules(tournamentId: number) {
+    const thirtyDaysFromNow = new Date();
+    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
+    thirtyDaysFromNow.setHours(23, 59, 59, 999);
+
+    const schedules = await this.databaseService.schedule.findMany({
+      where: {
+        tournaments_id: tournamentId,
+        game_results_id: null,
+        due_date: { lte: thirtyDaysFromNow },
+        usa_player_id: { not: null },
+        ussr_player_id: { not: null },
+      },
+      select: {
+        id: true,
+        game_code: true,
+        due_date: true,
+        usa_player_id: true,
+        ussr_player_id: true,
+        users_schedule_usa_player_idTousers: {
+          select: {
+            id: true,
+            first_name: true,
+            last_name: true,
+            email: true,
+            playdek_name: true,
+            cities: {
+              select: { timeZoneId: true },
+            },
+          },
+        },
+        users_schedule_ussr_player_idTousers: {
+          select: {
+            id: true,
+            first_name: true,
+            last_name: true,
+            email: true,
+            playdek_name: true,
+            cities: {
+              select: { timeZoneId: true },
+            },
+          },
+        },
+      },
+      orderBy: { due_date: 'asc' },
+    });
+
+    return schedules.map(s => ({
+      gameCode: s.game_code,
+      dueDate: s.due_date.toISOString(),
+      usaPlayer: {
+        id: s.users_schedule_usa_player_idTousers!.id.toString(),
+        name: `${s.users_schedule_usa_player_idTousers!.first_name || ''} ${s.users_schedule_usa_player_idTousers!.last_name || ''}`.trim(),
+        email: s.users_schedule_usa_player_idTousers!.email || '',
+        playdekName: s.users_schedule_usa_player_idTousers!.playdek_name || '',
+        timezone: s.users_schedule_usa_player_idTousers!.cities?.timeZoneId || '',
+      },
+      ussrPlayer: {
+        id: s.users_schedule_ussr_player_idTousers!.id.toString(),
+        name: `${s.users_schedule_ussr_player_idTousers!.first_name || ''} ${s.users_schedule_ussr_player_idTousers!.last_name || ''}`.trim(),
+        email: s.users_schedule_ussr_player_idTousers!.email || '',
+        playdekName: s.users_schedule_ussr_player_idTousers!.playdek_name || '',
+        timezone: s.users_schedule_ussr_player_idTousers!.cities?.timeZoneId || '',
+      },
+    }));
+  }
 }

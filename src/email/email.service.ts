@@ -81,7 +81,36 @@ Remember that you can find the complete schedule here:<br>
     this.sendEmail(email, smtpConfig)
   }
 
-  private readonly reminderBodyEmail = (
+  readonly gameSubmittedBodyEmail = (
+    gameCode: string,
+    tournamentName: string,
+    usaPlayerName: string,
+    ussrPlayerName: string,
+    winner: string,
+    gameDate: string,
+  ) => `
+<p>Hello,</p>
+
+<p>A new game has been reported in <strong>${tournamentName}</strong>:</p>
+
+<p>
+Game Code: ${gameCode}<br>
+USA Player: ${usaPlayerName}<br>
+USSR Player: ${ussrPlayerName}<br>
+Winner: ${winner === '1' ? usaPlayerName : winner === '2' ? ussrPlayerName : 'Tie'}<br>
+Date: ${gameDate}
+</p>
+
+<p>You can view the full results at:<br>
+<a href="https://twilight-struggle.com/games">https://twilight-struggle.com/games</a>
+</p>
+
+<p>Regards,</p>
+
+<p><strong>ITS Junta</strong></p>
+`
+
+  readonly reminderBodyEmail = (
     gameCode: string,
     daysLeftText: string,
     dueDate: string,
