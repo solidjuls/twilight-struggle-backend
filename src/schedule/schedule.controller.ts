@@ -92,7 +92,7 @@ export class ScheduleController {
       const ongoingUserTournaments = userTournaments.filter(t => t.status_id === 4);
       const userAdminTournaments = await this.tournamentsService.getUserAdminTournaments(user.id.toString());
       const allUserTournaments = await this.buildAllUserTournaments(ongoingUserTournaments, userAdminTournaments, Number(user.id));
-      const defaultTournament = allUserTournaments[0].id
+      const defaultTournament = allUserTournaments[0]?.id
 
       let tournamentIds: string[];
 
