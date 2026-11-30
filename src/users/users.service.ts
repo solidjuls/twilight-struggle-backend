@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { ShrkbotService } from '../shrkbot/shrkbot.service';
-import { hash, compare } from 'bcrypt';
+import { hash, compare } from 'bcryptjs';
 import {
   UserDto,
   UserDetailDto,
@@ -33,22 +33,6 @@ export class UsersService {
     private readonly databaseService: DatabaseService,
     private readonly shrkbotService: ShrkbotService,
   ) {}
-
-  async checkEmailVerified(userId: string): Promise<{ verified: boolean; banned: boolean }> {
-    const user = await this.databaseService.users.findFirst({
-      where: { id: BigInt(userId) },
-      select: { email_verified_at: true, banned: true },
-    });
-
-    if (!user) {
-      return { verified: false, banned: false };
-    }
-
-    return {
-      verified: !!user.email_verified_at,
-      banned: !!user.banned,
-    };
-  }
 
   async getPlayerIdsByCountry(countryId: string): Promise<string[]> {
     const users = await this.databaseService.users.findMany({

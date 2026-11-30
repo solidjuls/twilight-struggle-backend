@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/auth.decorators';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
+import { logError } from '../common/utils/error-logger';
 import {
   GetGamesQueryDto,
   GameListResponse,
@@ -88,7 +89,7 @@ export class GamesController {
 
       return result;
     } catch (error) {
-      console.error('[Games GET]', error);
+      logError('Games GET', error);
       throw new HttpException(
         'Internal Server Error',
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -117,7 +118,7 @@ export class GamesController {
 
       return result;
     } catch (error) {
-      console.error('[Games GET Top]', error);
+      logError('Games GET Top', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -152,7 +153,7 @@ export class GamesController {
       }
     }
     catch (error) {
-      console.error('[Games GET Chart Data]', error);
+      logError('Games GET Chart Data', error);
       throw new HttpException(
         'Internal Server Error',
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -174,7 +175,7 @@ export class GamesController {
 
       return game;
     } catch (error) {
-      console.error('[Games GET by ID]', error);
+      logError('Games GET by ID', error);
       if (error instanceof HttpException) {
         throw error;
       }
@@ -273,21 +274,8 @@ export class GamesController {
   @Post('submit')
   async submitGame(@Body() submitGameRequest: SubmitGameRequestDto, @CurrentUser() user: JwtPayloadDto) {
     try {
-      // Check email verification
-      const emailStatus = await this.usersService.checkEmailVerified(user.id);
-      if (!emailStatus.verified || emailStatus.banned) {
-        throw new HttpException(
-          {
-            message: 'Email not verified',
-            code: 'EMAIL_NOT_VERIFIED',
-            error: 'Your email address is not verified. Please verify your email to submit game results.',
-          },
-          HttpStatus.FORBIDDEN,
-        );
-      }
-
       const data = submitGameRequest.data;
-      
+
       const result = await this.gamesService.submitGame(submitGameRequest.data);
 
       if (result && submitGameRequest.data.scheduleId) {
@@ -302,7 +290,7 @@ export class GamesController {
       }
       return result;
     } catch (error) {
-      console.error('[Games POST Submit]', error);
+      logError('Games POST Submit', error);
       throw new HttpException(
         error.message,
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -333,7 +321,7 @@ export class GamesController {
 
       return JSON.parse(resultParsed);
     } catch (error) {
-      console.error('Error recreating game:', error);
+      logError('Games recreate', error);
       throw new HttpException(
         error.message || 'Internal server error',
         HttpStatus.INTERNAL_SERVER_ERROR,

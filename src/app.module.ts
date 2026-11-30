@@ -17,6 +17,7 @@ import { StandingsModule } from './standings/standings.module';
 import { EmailModule } from './email/email.module';
 import { HallOfFameModule } from './hall-of-fame/hall-of-fame.module';
 import { PlayoffsModule } from './playoffs/playoffs.module';
+import { HomepageModule } from './homepage/homepage.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 
 @Module({
@@ -41,6 +42,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
     EmailModule,
     HallOfFameModule,
     PlayoffsModule,
+    HomepageModule,
   ],
   controllers: [AppController],
   providers: [

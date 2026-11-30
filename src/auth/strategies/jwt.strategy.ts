@@ -2,8 +2,18 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, ExtractJwt } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { Request } from 'express';
 import { JwtPayloadDto } from '../dto/auth.dto';
 import { DatabaseService } from '../../database/database.service';
+
+function extractJwtFromCookieOrHeader(req: Request): string | null {
+  const cookieName = process.env.NEXT_PUBLIC_TOKEN_COOKIE_NAME || '__access_token__';
+
+  const fromHeader = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  if (fromHeader) return fromHeader;
+
+  return req.cookies?.[cookieName] ?? null;
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -12,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private databaseService: DatabaseService
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: extractJwtFromCookieOrHeader,
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('JWT_SECRET'),
     });

@@ -150,14 +150,14 @@ This project is configured for Vercel deployment. Follow these steps:
    |----------|-------------|
    | `DATABASE_URL` | MySQL connection string |
    | `JWT_SECRET` | Secret for JWT tokens |
-   | `TOKEN_SECRET` | Secret for email verification tokens |
-   | `FRONTEND_URL` | Your frontend URL (for email links) |
+   | `TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET` | Secret for encrypting password reset tokens |
+   | `NEXT_PUBLIC_URL` | Frontend URL (for password reset email links) |
    | `CORS_ORIGINS` | Comma-separated allowed origins |
    | `SMTP_HOST` | SMTP server hostname |
    | `SMTP_PORT` | SMTP port (587 or 465) |
    | `SMTP_SECURE` | "true" or "false" |
-   | `SMTP_USER` | SMTP username |
-   | `SMTP_PASSWORD` | SMTP password |
+   | `SMTP_USER_JUNTA` | SMTP username (e.g. its.junta@gmail.com) |
+   | `SMTP_PWD_JUNTA` | SMTP password |
    | `SHRKBOT_API_KEY` | Key for the shrkbot Twilight Struggle API. Tournaments are not sent when it is empty |
    | `SHRKBOT_API_URL` | Base URL of that API. Defaults to `https://shrkbot.com/api/twilight-struggle/v1` |
 
