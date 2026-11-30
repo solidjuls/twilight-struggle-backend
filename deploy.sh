@@ -24,20 +24,24 @@ echo "📋 Service: ${SERVICE_NAME}"
 ENV_VARS=(
   "NODE_ENV=production"
   "NEXT_PUBLIC_TOKEN_COOKIE_NAME=__access_token__"
-  "JWT_EXPIRES_IN=60d"
-  "NEXT_PUBLIC_MAINTENANCE_MODE=false"
   "SMTP_USER_JUNTA=its.junta@gmail.com"
+  "SMTP_HOST=smtp.gmail.com"
+  "SMTP_PORT=587"
+  "SMTP_SECURE=true"
 )
 
 if [[ "${ENV}" == "prod" ]]; then
   ENV_VARS+=(
     "NEXT_PUBLIC_API_URL=https://twilight-struggle-backend-9hb8t12ud-solidjuls-projects.vercel.app/api"
     "NEXT_PUBLIC_URL=https://twilight-struggle.com"
+    "CORS_ORIGINS=https://twilight-struggle.com,https://www.twilight-struggle.com,https://twilight-struggle.netlify.app"
+    "SHRKBOT_API_URL=https://shrkbot.com/api/twilight-struggle/v1"
   )
 else
   ENV_VARS+=(
     "NEXT_PUBLIC_API_URL=http://localhost:4002/api"
     "NEXT_PUBLIC_URL=http://localhost:3000"
+    "CORS_ORIGINS=http://localhost:3000,http://localhost:3001"
   )
 fi
 
@@ -49,6 +53,7 @@ SECRETS=(
   "JWT_SECRET=${ENV}-JWT_SECRET:latest"
   "SMTP_PWD_JUNTA=${ENV}-SMTP_PWD_JUNTA:latest"
   "TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET=${ENV}-TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET:latest"
+  "SHRKBOT_API_KEY=${ENV}-SHRKBOT_API_KEY:latest"
 )
 
 # ─── Build --set-env-vars and --set-secrets flags ────────────
