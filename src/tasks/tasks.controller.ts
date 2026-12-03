@@ -6,8 +6,10 @@ import { EmailLogService } from '../email-log/email-log.service';
 import { ShrkbotService } from '../shrkbot/shrkbot.service';
 import { ScheduleService } from '../schedule/schedule.service';
 import { TaskQueueService, EmailTaskPayload, DiscordTaskPayload } from '../task-queue/task-queue.service';
+import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('tasks')
+@Public()
 @UseGuards(CloudTaskGuard)
 export class TasksController {
   private readonly logger = new Logger(TasksController.name);
@@ -32,11 +34,17 @@ export class TasksController {
       password: this.configService.get<string>('SMTP_PWD_JUNTA', ''),
     };
 
+    // TODO: TEST MODE — remove before deploying to production
+    const TEST_RECIPIENT = 'juli.arnalot@gmail.com';
+    const originalRecipients = [...payload.to];
+    payload.to = [TEST_RECIPIENT];
+    this.logger.log(`[TEST MODE] Redirected email: original=${originalRecipients.join(',')} → ${TEST_RECIPIENT}`);
+
     const success = await this.emailService.sendEmail(
       {
         to: payload.to,
-        subject: payload.subject,
-        html: payload.html,
+        subject: `[TEST] ${payload.subject}`,
+        html: `<p><strong>⚠️ TEST MODE — Original recipients: ${originalRecipients.join(', ')}</strong></p><hr/>${payload.html}`,
         text: payload.text,
       },
       smtpConfig,
@@ -64,30 +72,37 @@ export class TasksController {
   @Post('notify-discord')
   @HttpCode(HttpStatus.OK)
   async notifyDiscord(@Body() payload: DiscordTaskPayload) {
-    try {
-      switch (payload.type) {
-        case 'sync-game':
-          await this.shrkbotService.pushGame(BigInt(payload.gameId!));
-          break;
-        case 'sync-tournament':
-          await this.shrkbotService.pushTournamentLineage(payload.tournamentId!);
-          break;
-        case 'delete-game':
-          await this.shrkbotService.deleteGame(BigInt(payload.gameId!));
-          break;
-        case 'delete-tournament':
-          await this.shrkbotService.deleteTournament(payload.tournamentId!);
-          break;
-        default:
-          this.logger.warn(`Unknown Discord task type: ${payload.type}`);
-      }
+    // TODO: TEST MODE — Discord disabled for testing, restore shrkbot calls before production
+    this.logger.log(
+      `[TEST MODE] Discord notification skipped — type=${payload.type}, gameId=${payload.gameId || 'N/A'}, tournamentId=${payload.tournamentId || 'N/A'}`,
+    );
+    return { success: true, testMode: true };
 
-      this.logger.log(`Discord task completed: type=${payload.type}`);
-      return { success: true };
-    } catch (error) {
-      this.logger.error(`Discord task failed: type=${payload.type}, error=${error.message}`);
-      throw error;
-    }
+    // --- Original code (restore before production) ---
+    // try {
+    //   switch (payload.type) {
+    //     case 'sync-game':
+    //       await this.shrkbotService.pushGame(BigInt(payload.gameId!));
+    //       break;
+    //     case 'sync-tournament':
+    //       await this.shrkbotService.pushTournamentLineage(payload.tournamentId!);
+    //       break;
+    //     case 'delete-game':
+    //       await this.shrkbotService.deleteGame(BigInt(payload.gameId!));
+    //       break;
+    //     case 'delete-tournament':
+    //       await this.shrkbotService.deleteTournament(payload.tournamentId!);
+    //       break;
+    //     default:
+    //       this.logger.warn(`Unknown Discord task type: ${payload.type}`);
+    //   }
+    //
+    //   this.logger.log(`Discord task completed: type=${payload.type}`);
+    //   return { success: true };
+    // } catch (error) {
+    //   this.logger.error(`Discord task failed: type=${payload.type}, error=${error.message}`);
+    //   throw error;
+    // }
   }
 
   @Post('daily-reminders')

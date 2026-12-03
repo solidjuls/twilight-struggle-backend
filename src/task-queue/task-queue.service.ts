@@ -57,7 +57,7 @@ export class TaskQueueService implements OnModuleInit {
       return;
     }
 
-    await this.enqueue('email-queue', `${this.serviceUrl}/tasks/send-email`, payload);
+    await this.enqueue('email-queue', `${this.serviceUrl}/api/tasks/send-email`, payload);
   }
 
   async enqueueDiscordTask(payload: DiscordTaskPayload): Promise<void> {
@@ -66,7 +66,7 @@ export class TaskQueueService implements OnModuleInit {
       return;
     }
 
-    await this.enqueue('discord-queue', `${this.serviceUrl}/tasks/notify-discord`, payload);
+    await this.enqueue('discord-queue', `${this.serviceUrl}/api/tasks/notify-discord`, payload);
   }
 
   private async enqueue(queueName: string, url: string, payload: unknown): Promise<void> {
