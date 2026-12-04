@@ -123,7 +123,7 @@ echo "🔗 URL: $(gcloud run services describe ${SERVICE_NAME} --region ${REGION
 #   --project="${PROJECT_ID}" \
 #   --location="${REGION}" \
 #   --schedule="0 9 * * *" \
-#   --uri="${SERVICE_URL}/tasks/daily-reminders" \
+#   --uri="${SERVICE_URL}/api/tasks/daily-reminders" \
 #   --http-method=POST \
 #   --oidc-service-account-email="${ENV}-cloud-tasks@${PROJECT_ID}.iam.gserviceaccount.com" \
 #   --oidc-token-audience="${SERVICE_URL}"

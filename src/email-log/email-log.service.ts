@@ -11,6 +11,7 @@ export class EmailLogService {
     recipient: string;
     emailType: string;
     success: boolean;
+    scheduleId?: number;
     gameCode?: string;
     usaPlayerId?: bigint;
     ussrPlayerId?: bigint;
@@ -21,6 +22,7 @@ export class EmailLogService {
           recipient: params.recipient,
           email_type: params.emailType,
           success: params.success,
+          schedule_id: params.scheduleId || null,
           game_code: params.gameCode || null,
           usa_player_id: params.usaPlayerId || null,
           ussr_player_id: params.ussrPlayerId || null,
@@ -49,22 +51,4 @@ export class EmailLogService {
     });
   }
 
-  async hasReminderBeenSent(
-    gameCode: string,
-    usaPlayerId: bigint,
-    ussrPlayerId: bigint,
-    emailType: string,
-  ): Promise<boolean> {
-    const count = await this.databaseService.email_log.count({
-      where: {
-        game_code: gameCode,
-        usa_player_id: usaPlayerId,
-        ussr_player_id: ussrPlayerId,
-        email_type: emailType,
-        success: true,
-      },
-    });
-
-    return count > 0;
-  }
 }

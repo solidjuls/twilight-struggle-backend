@@ -8,6 +8,7 @@ export interface EmailTaskPayload {
   subject: string;
   html: string;
   text?: string;
+  scheduleId?: number;
   gameCode?: string;
   usaPlayerId?: string;
   ussrPlayerId?: string;

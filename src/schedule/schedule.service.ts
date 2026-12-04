@@ -891,18 +891,21 @@ export class ScheduleService {
     }));
   }
 
-  async getReminderEligibleSchedules(tournamentId: number) {
-    const thirtyDaysFromNow = new Date();
-    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    thirtyDaysFromNow.setHours(23, 59, 59, 999);
-
+  async getReminderEligibleSchedules(tournamentId: number, emailType: string, dueDateRange: { gte: Date; lte: Date }) {
     const schedules = await this.databaseService.schedule.findMany({
       where: {
         tournaments_id: tournamentId,
         game_results_id: null,
-        due_date: { lte: thirtyDaysFromNow },
+        due_date: dueDateRange,
         usa_player_id: { not: null },
         ussr_player_id: { not: null },
+        // Filter out schedules that already have a reminder sent for this bucket
+        email_log: {
+          none: {
+            email_type: emailType,
+            success: true,
+          },
+        },
       },
       select: {
         id: true,
@@ -939,6 +942,7 @@ export class ScheduleService {
     });
 
     return schedules.map(s => ({
+      scheduleId: s.id,
       gameCode: s.game_code,
       dueDate: s.due_date.toISOString(),
       usaPlayer: {

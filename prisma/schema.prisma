@@ -228,6 +228,7 @@ model schedule {
   users_schedule_usa_player_idTousers  users?        @relation("schedule_usa_player_idTousers", fields: [usa_player_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "schedule_ibfk_2")
   users_schedule_ussr_player_idTousers users?        @relation("schedule_ussr_player_idTousers", fields: [ussr_player_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "schedule_ibfk_3")
   game_results                         game_results? @relation(fields: [game_results_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "schedule_ibfk_4")
+  email_log                            email_log[]
 
   @@index([tournaments_id], map: "tournaments_id")
   @@index([usa_player_id], map: "usa_player_id")
@@ -326,10 +327,12 @@ model email_log {
   recipient      String    @db.VarChar(255)
   email_type     String    @db.VarChar(50)
   success        Boolean
+  schedule_id    Int?
   game_code      String?   @db.VarChar(100)
   usa_player_id  BigInt?   @db.UnsignedBigInt
   ussr_player_id BigInt?   @db.UnsignedBigInt
+  schedule       schedule? @relation(fields: [schedule_id], references: [id], onDelete: Cascade)
 
-  @@index([game_code, usa_player_id, ussr_player_id, email_type], map: "email_log_reminder_dedup_index")
+  @@index([schedule_id, email_type], map: "email_log_schedule_type_index")
   @@index([sent_at], map: "email_log_sent_at_index")
 }
