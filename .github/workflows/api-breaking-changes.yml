@@ -118,25 +118,21 @@ jobs:
           esac
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
-          # Save reports for the comment step
-          echo "breaking_report<<REPORT_EOF" >> $GITHUB_OUTPUT
-          echo "$BREAKING" >> $GITHUB_OUTPUT
-          echo "REPORT_EOF" >> $GITHUB_OUTPUT
-
-          echo "changes_report<<REPORT_EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGES" >> $GITHUB_OUTPUT
-          echo "REPORT_EOF" >> $GITHUB_OUTPUT
+          # Save reports to files (safe for arbitrary content)
+          echo "$BREAKING" > /tmp/breaking_report.txt
+          echo "$CHANGES" > /tmp/changes_report.txt
 
       - name: Post PR comment
         if: steps.diff.outputs.bump != 'none' && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
+            const fs = require('fs');
             const bump = '${{ steps.diff.outputs.bump }}';
             const current = '${{ steps.current.outputs.version }}';
             const next = '${{ steps.diff.outputs.new_version }}';
-            const breaking = `${{ steps.diff.outputs.breaking_report }}`;
-            const changes = `${{ steps.diff.outputs.changes_report }}`;
+            const breaking = fs.readFileSync('/tmp/breaking_report.txt', 'utf8').trim();
+            const changes = fs.readFileSync('/tmp/changes_report.txt', 'utf8').trim();
 
             const icon = bump === 'major' ? '🔴' : '🟡';
             const label = bump === 'major' ? 'BREAKING' : 'non-breaking';
