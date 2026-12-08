@@ -28,7 +28,6 @@ import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/auth.decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
-import { logError } from '../common/utils/error-logger';
 import { UsersService } from 'src/users/users.service';
 
 @Controller('tournaments')
@@ -42,536 +41,346 @@ export class TournamentsController {
   @Get()
   @Public()
   async getTournaments(@Query() query: GetTournamentsQueryDto, @CurrentUser() user?: JwtPayloadDto) {
-    try {
-      const { id, status, players } = query;
-      // Get registered players for a tournament
-      if (typeof id === "string" && players === "true") {
-        const { players: registeredPlayers } = await this.tournamentsService.getRegisteredPlayers(
-          Number(id),
-          user?.role,
-          user?.id?.toString()
-        );
-        return registeredPlayers;
-      }
+    const { id, status, players } = query;
 
-      // Get tournaments by ID(s)
-      if (typeof id === "string") {
-        const tournaments: TournamentDto[] = await this.tournamentsService.getTournamentsById(id.split(','));
-        return tournaments;
-      }
-
-      // Get tournaments by status(es)
-      if (typeof status === "string") {
-        const tournaments: TournamentDto[] = await this.tournamentsService.getTournamentsByStatus(status.split(','));
-        return tournaments;
-      }
-
-      // If no specific query parameters, return empty array or all tournaments
-      return [];
-      
-    } catch (error) {
-      logError('TOURNAMENT GET API', error);
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
+    if (typeof id === "string" && players === "true") {
+      const { players: registeredPlayers } = await this.tournamentsService.getRegisteredPlayers(
+        Number(id),
+        user?.role,
+        user?.id?.toString()
       );
+      return registeredPlayers;
     }
+
+    if (typeof id === "string") {
+      return await this.tournamentsService.getTournamentsById(id.split(','));
+    }
+
+    if (typeof status === "string") {
+      return await this.tournamentsService.getTournamentsByStatus(status.split(','));
+    }
+
+    return [];
   }
 
-  // POST /api/tournaments - Update tournament status or register user
   @Post()
   async updateTournamentOrRegister(@Body() body: any, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const { id, status, userId } = body;
+    const { id, status, userId } = body;
 
-      if (id && (userId || user.id)) {
-        // Register user for tournament - use provided userId or current user's id
-        const targetUserId = userId || user.id.toString();
+    if (id && (userId || user.id)) {
+      const targetUserId = userId || user.id.toString();
 
-        const registered = await this.tournamentsService.registerForTournament(Number(id), targetUserId);
-        return {
-          ...registered,
-          userId: registered.userId.toString()
-        };
-      }
-
-      if (id && status) {
-        // Update tournament status
-        const updated = await this.tournamentsService.updateTournament(Number(id), Number(status));
-        return updated;
-      }
-
-      throw new HttpException('Missing required parameters', HttpStatus.BAD_REQUEST);
-    } catch (error) {
-      logError('TOURNAMENT POST API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      const registered = await this.tournamentsService.registerForTournament(Number(id), targetUserId);
+      return {
+        ...registered,
+        userId: registered.userId.toString()
+      };
     }
+
+    if (id && status) {
+      return await this.tournamentsService.updateTournament(Number(id), Number(status));
+    }
+
+    throw new HttpException('Missing required parameters', HttpStatus.BAD_REQUEST);
   }
 
-  // PUT /api/tournaments - Update tournament details
   @Put()
   async updateTournamentFull(@Body() body: UpdateTournamentDto, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const { id, tournamentName, status, waitlist, startingDate, description } = body;
+    const { id, tournamentName, status, waitlist, startingDate, description } = body;
 
-      if (!id) {
-        throw new HttpException('Missing tournament ID', HttpStatus.BAD_REQUEST);
-      }
-
-      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      const updateData: any = {};
-      if (tournamentName) updateData.tournamentName = tournamentName;
-      if (status) updateData.status = status;
-      if (waitlist !== undefined) updateData.waitlist = waitlist;
-      if (startingDate) updateData.startingDate = new Date(startingDate);
-      if (description !== undefined) updateData.description = description;
-
-      const updated = await this.tournamentsService.updateTournamentFull(Number(id), updateData);
-      return updated;
-    } catch (error) {
-      logError('TOURNAMENT PUT API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!id) {
+      throw new HttpException('Missing tournament ID', HttpStatus.BAD_REQUEST);
     }
+
+    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
+    const updateData: any = {};
+    if (tournamentName) updateData.tournamentName = tournamentName;
+    if (status) updateData.status = status;
+    if (waitlist !== undefined) updateData.waitlist = waitlist;
+    if (startingDate) updateData.startingDate = new Date(startingDate);
+    if (description !== undefined) updateData.description = description;
+
+    return await this.tournamentsService.updateTournamentFull(Number(id), updateData);
   }
 
-  // PATCH /api/tournaments - Create new tournament (superadmin only)
   @Patch()
   async createTournament(@Body() body: CreateTournamentDto, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      if (user.role !== 1) {
-        throw new HttpException('Only superadmins can create tournaments', HttpStatus.FORBIDDEN);
-      }
-
-      const { tournamentName, status, waitlist, admins, startingDate, description } = body;
-
-      if (!tournamentName || !status) {
-        throw new HttpException('Missing name or status in request body', HttpStatus.BAD_REQUEST);
-      }
-
-      const startingDateFormatted = startingDate ? new Date(startingDate) : undefined;
-      const created = await this.tournamentsService.createTournament({
-        tournamentName,
-        status,
-        waitlist,
-        admins: admins ? Number(admins) : undefined,
-        startingDate: startingDateFormatted,
-        description
-      });
-      return created;
-    } catch (error) {
-      logError('TOURNAMENT PATCH API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (user.role !== 1) {
+      throw new HttpException('Only superadmins can create tournaments', HttpStatus.FORBIDDEN);
     }
+
+    const { tournamentName, status, waitlist, admins, startingDate, description } = body;
+
+    if (!tournamentName || !status) {
+      throw new HttpException('Missing name or status in request body', HttpStatus.BAD_REQUEST);
+    }
+
+    const startingDateFormatted = startingDate ? new Date(startingDate) : undefined;
+
+    return await this.tournamentsService.createTournament({
+      tournamentName,
+      status,
+      waitlist,
+      admins: admins ? Number(admins) : undefined,
+      startingDate: startingDateFormatted,
+      description
+    });
   }
 
-  // DELETE /api/tournaments/:id - Delete tournament
   @Delete(':id')
   async deleteTournament(@Param('id') id: string, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      if (!id) {
-        throw new HttpException('Invalid or missing ID', HttpStatus.BAD_REQUEST);
-      }
-
-      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      const removed = await this.tournamentsService.deleteTournament(id);
-      return { id: removed.id };
-    } catch (error) {
-      logError('TOURNAMENT DELETE API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!id) {
+      throw new HttpException('Invalid or missing ID', HttpStatus.BAD_REQUEST);
     }
+
+    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
+    const removed = await this.tournamentsService.deleteTournament(id);
+    return { id: removed.id };
   }
 
-  // DELETE /api/tournaments/:id/unregister - Unregister user from tournament
   @Delete(':id/unregister')
   async unregisterFromTournament(
     @Param('id') tournamentId: string,
     @Body() body: { regId?: string; userId?: string },
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!tournamentId) {
-        throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
-      }
+    if (!tournamentId) {
+      throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
+    }
 
-      let result: any;
-      if (body.regId) {
-        // Admin removing a specific registration by registrationId
-        result = await this.tournamentsService.unregisterByRegistrationId(
-          parseInt(tournamentId),
-          body.regId
-        );
-      } else {
-        // Self-unregistration or admin unregistering by userId
-        const targetUserId = body.userId || user.id.toString();
-        result = await this.tournamentsService.unregisterByUserId(
-          parseInt(tournamentId),
-          targetUserId
-        );
-      }
-
-      return {
-        message: 'Successfully unregistered from tournament',
-        result
-      };
-    } catch (error) {
-      logError('TOURNAMENT UNREGISTER API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
+    let result: any;
+    if (body.regId) {
+      result = await this.tournamentsService.unregisterByRegistrationId(
+        parseInt(tournamentId),
+        body.regId
+      );
+    } else {
+      const targetUserId = body.userId || user.id.toString();
+      result = await this.tournamentsService.unregisterByUserId(
+        parseInt(tournamentId),
+        targetUserId
       );
     }
+
+    return {
+      message: 'Successfully unregistered from tournament',
+      result
+    };
   }
 
-  // PATCH /api/tournaments/:id/forfeit - Forfeit a player from tournament
   @Patch(':id/forfeit')
   async forfeitPlayer(
     @Param('id') tournamentId: string,
     @Body() body: { registrationId: number },
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!tournamentId) {
-        throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      if (!body.registrationId) {
-        throw new HttpException('Registration ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), parseInt(tournamentId)))) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      await this.tournamentsService.forfeitPlayer(
-        parseInt(tournamentId),
-        body.registrationId
-      );
-
-      return {
-        message: 'Player has been forfeited from the tournament',
-      };
-    } catch (error) {
-      logError('TOURNAMENT FORFEIT API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!tournamentId) {
+      throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
     }
+
+    if (!body.registrationId) {
+      throw new HttpException('Registration ID is required', HttpStatus.BAD_REQUEST);
+    }
+
+    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), parseInt(tournamentId)))) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
+    await this.tournamentsService.forfeitPlayer(
+      parseInt(tournamentId),
+      body.registrationId
+    );
+
+    return {
+      message: 'Player has been forfeited from the tournament',
+    };
   }
 
-  // GET /api/tournaments/:id/admins - Get tournament admins
   @Get(':id/admins')
   async getTournamentAdmins(
     @Param('id') tournamentId: string,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!tournamentId) {
-        throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      const admins = await this.tournamentsService.getTournamentAdmins(
-        parseInt(tournamentId),
-        user?.role
-      );
-
-      return admins;
-    } catch (error) {
-      logError('GET TOURNAMENT ADMINS API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!tournamentId) {
+      throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
     }
+
+    return await this.tournamentsService.getTournamentAdmins(
+      parseInt(tournamentId),
+      user?.role
+    );
   }
 
-  // POST /api/tournaments/:id/admins - Add tournament admin
   @Post(':id/admins')
   async addTournamentAdmin(
     @Param('id') tournamentId: string,
     @Body() body: AddTournamentAdminDto,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!tournamentId) {
-        throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      if (!body.userId) {
-        throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      // Check if requesting user is admin for this tournament
-      const isAdmin = await this.tournamentsService.isUserAdminForTournament(
-        user?.role,
-        user?.id?.toString(),
-        parseInt(tournamentId)
-      );
-
-      if (!isAdmin) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      await this.tournamentsService.addTournamentAdmin(
-        parseInt(tournamentId),
-        body.userId
-      );
-
-      return {
-        message: 'Successfully added tournament admin',
-      };
-    } catch (error) {
-      logError('ADD TOURNAMENT ADMIN API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!tournamentId) {
+      throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
     }
+
+    if (!body.userId) {
+      throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
+    }
+
+    const isAdmin = await this.tournamentsService.isUserAdminForTournament(
+      user?.role,
+      user?.id?.toString(),
+      parseInt(tournamentId)
+    );
+
+    if (!isAdmin) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
+    await this.tournamentsService.addTournamentAdmin(
+      parseInt(tournamentId),
+      body.userId
+    );
+
+    return {
+      message: 'Successfully added tournament admin',
+    };
   }
 
-  // DELETE /api/tournaments/:id/admins - Remove tournament admin
   @Delete(':id/admins')
   async removeTournamentAdmin(
     @Param('id') tournamentId: string,
     @Body() body: RemoveTournamentAdminDto,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!tournamentId) {
-        throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      if (!body.userId) {
-        throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      // Check if requesting user is admin for this tournament
-      const isAdmin = await this.tournamentsService.isUserAdminForTournament(
-        user?.role,
-        user?.id?.toString(),
-        parseInt(tournamentId)
-      );
-
-      if (!isAdmin) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      const result = await this.tournamentsService.removeTournamentAdmin(
-        parseInt(tournamentId),
-        body.userId
-      );
-
-      return {
-        message: 'Successfully removed tournament admin',
-        result
-      };
-    } catch (error) {
-      logError('REMOVE TOURNAMENT ADMIN API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!tournamentId) {
+      throw new HttpException('Tournament ID is required', HttpStatus.BAD_REQUEST);
     }
+
+    if (!body.userId) {
+      throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
+    }
+
+    const isAdmin = await this.tournamentsService.isUserAdminForTournament(
+      user?.role,
+      user?.id?.toString(),
+      parseInt(tournamentId)
+    );
+
+    if (!isAdmin) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
+    }
+
+    const result = await this.tournamentsService.removeTournamentAdmin(
+      parseInt(tournamentId),
+      body.userId
+    );
+
+    return {
+      message: 'Successfully removed tournament admin',
+      result
+    };
   }
 
-  // GET /api/tournaments/:id/waitlist - Get waitlist players for tournament
   @Get(':id/waitlist')
   async getWaitlistPlayers(@Param('id') id: string, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournamentId = Number(id);
-      const userRole = user?.role || 3;
-      const userId = user?.id?.toString() || '';
+    const tournamentId = Number(id);
+    const userRole = user?.role || 3;
+    const userId = user?.id?.toString() || '';
 
-      const waitlistPlayers = await this.tournamentsService.getWaitlistPlayers(tournamentId, userRole, userId);
-      return waitlistPlayers;
-    } catch (error) {
-      logError('TOURNAMENT WAITLIST GET API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    return await this.tournamentsService.getWaitlistPlayers(tournamentId, userRole, userId);
   }
 
-  // POST /api/tournaments/:id/waitlist - Add user to waitlist
   @Post(':id/waitlist')
   async addToWaitlist(@Param('id') id: string, @Body() body: { userId?: string }, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournamentId = Number(id);
-      const userId = body.userId || user?.id?.toString();
+    const tournamentId = Number(id);
+    const userId = body.userId || user?.id?.toString();
 
-      if (!userId) {
-        throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
-      }
-
-      await this.tournamentsService.addToWaitlist(tournamentId, userId);
-
-      return {
-        message: 'Successfully added to waitlist',
-      };
-    } catch (error) {
-      logError('TOURNAMENT WAITLIST ADD API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!userId) {
+      throw new HttpException('User ID is required', HttpStatus.BAD_REQUEST);
     }
+
+    await this.tournamentsService.addToWaitlist(tournamentId, userId);
+
+    return {
+      message: 'Successfully added to waitlist',
+    };
   }
 
-  // DELETE /api/tournaments/:id/waitlist - Remove user from waitlist
   @Delete(':id/waitlist')
   async removeFromWaitlist(@Param('id') id: string, @Body() body: { userId?: string; waitlistId?: string }, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournamentId = Number(id);
-      const { userId, waitlistId } = body;
+    const tournamentId = Number(id);
+    const { userId, waitlistId } = body;
 
-      if (waitlistId) {
-        // Remove by waitlist ID (admin action)
-        const result = await this.tournamentsService.removeFromWaitlistById(tournamentId, waitlistId);
-        return result;
-      } else {
-        // Remove by user ID (self or admin action)
-        const targetUserId = userId || user?.id?.toString();
-        if (!targetUserId) {
-          throw new HttpException('User ID or waitlist ID is required', HttpStatus.BAD_REQUEST);
-        }
-        const result = await this.tournamentsService.removeFromWaitlist(tournamentId, targetUserId);
-        return result;
-      }
-    } catch (error) {
-      logError('TOURNAMENT WAITLIST REMOVE API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (waitlistId) {
+      return await this.tournamentsService.removeFromWaitlistById(tournamentId, waitlistId);
     }
+
+    const targetUserId = userId || user?.id?.toString();
+    if (!targetUserId) {
+      throw new HttpException('User ID or waitlist ID is required', HttpStatus.BAD_REQUEST);
+    }
+    return await this.tournamentsService.removeFromWaitlist(tournamentId, targetUserId);
   }
 
-  // PATCH /api/tournaments/:id/waitlist/toggle - Toggle waitlist for tournament
   @Patch(':id/waitlist/toggle')
   async toggleWaitlist(
     @Param('id') id: string,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      const tournamentId = Number(id);
+    const tournamentId = Number(id);
 
-      // Check if user is admin for this tournament
-      const isAdmin = await this.tournamentsService.isUserAdminForTournament(
-        user?.role,
-        user?.id?.toString(),
-        tournamentId
-      );
+    const isAdmin = await this.tournamentsService.isUserAdminForTournament(
+      user?.role,
+      user?.id?.toString(),
+      tournamentId
+    );
 
-      if (!isAdmin) {
-        throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
-      }
-
-      const result = await this.tournamentsService.toggleWaitlist(tournamentId);
-      return {
-        success: true,
-        message: `Waitlist ${result.waitlist ? 'enabled' : 'disabled'} for tournament`,
-        tournament: result,
-      };
-    } catch (error) {
-      logError('TOURNAMENT WAITLIST TOGGLE API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!isAdmin) {
+      throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
+
+    const result = await this.tournamentsService.toggleWaitlist(tournamentId);
+    return {
+      success: true,
+      message: `Waitlist ${result.waitlist ? 'enabled' : 'disabled'} for tournament`,
+      tournament: result,
+    };
   }
 
-  // GET /api/tournaments/user/registered - Get user's registered tournaments
   @Get('user/registered')
   async getUserRegisteredTournaments(@CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournaments = await this.tournamentsService.getUserRegisteredTournaments(user.id.toString());
-      return tournaments;
-    } catch (error) {
-      logError('GET USER REGISTERED TOURNAMENTS API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    return await this.tournamentsService.getUserRegisteredTournaments(user.id.toString());
   }
 
-  // GET /api/tournaments/user/admin - Get tournaments where user is admin
   @Get('user/admin')
   async getUserAdminTournaments(@CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournaments = await this.tournamentsService.getUserAdminTournaments(user.id.toString());
-      return tournaments;
-    } catch (error) {
-      logError('GET USER ADMIN TOURNAMENTS API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    return await this.tournamentsService.getUserAdminTournaments(user.id.toString());
   }
 
-  // GET /api/tournaments/user/available-with-schedule - Get user's available tournaments with default schedule
   @Get('user/available-with-schedule')
   async getUserAvailableTournamentsWithSchedule(@CurrentUser() user: JwtPayloadDto) {
-    try {
-      console.log("asdadasd")
-      const result = await this.tournamentsService.getUserAvailableTournamentsWithSchedule(user.id.toString());
-      console.log("asdadasd", result)
-      return result;
-    } catch (error) {
-      logError('GET USER AVAILABLE TOURNAMENTS WITH SCHEDULE API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    return await this.tournamentsService.getUserAvailableTournamentsWithSchedule(user.id.toString());
   }
 
-  // PATCH /api/tournaments/status - Update tournament status
   @Patch('status')
   async updateTournamentStatus(@Body() body: UpdateTournamentStatusDto, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const { tournamentId, status } = body;
+    const { tournamentId, status } = body;
 
-      if (!tournamentId || !status) {
-        throw new HttpException('Tournament ID and status are required', HttpStatus.BAD_REQUEST);
-      }
-
-      // Validate status values
-      const validStatuses = [2, 3, 4, 5]; // START_REGISTRATION, CLOSE_REGISTRATION, START_TOURNAMENT, CLOSE_TOURNAMENT
-      if (!validStatuses.includes(status)) {
-        throw new HttpException('Invalid status value. Must be 2, 3, 4, or 5', HttpStatus.BAD_REQUEST);
-      }
-
-      const result = await this.tournamentsService.updateTournamentStatus(tournamentId, status, user);
-      return result;
-    } catch (error) {
-      logError('UPDATE TOURNAMENT STATUS API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!tournamentId || !status) {
+      throw new HttpException('Tournament ID and status are required', HttpStatus.BAD_REQUEST);
     }
+
+    const validStatuses = [2, 3, 4, 5];
+    if (!validStatuses.includes(status)) {
+      throw new HttpException('Invalid status value. Must be 2, 3, 4, or 5', HttpStatus.BAD_REQUEST);
+    }
+
+    return await this.tournamentsService.updateTournamentStatus(tournamentId, status, user);
   }
 
   @Post(':id/bulk-register')
@@ -585,19 +394,12 @@ export class TournamentsController {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
-    try {
-      const result = await this.tournamentsService.bulkRegisterRandomUsers(id, user);
-      return {
-        success: true,
-        message: 'Bulk registration completed',
-        ...result
-      };
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException('Failed to perform bulk registration', HttpStatus.INTERNAL_SERVER_ERROR);
-    }
+    const result = await this.tournamentsService.bulkRegisterRandomUsers(id, user);
+    return {
+      success: true,
+      message: 'Bulk registration completed',
+      ...result
+    };
   }
 
   @Post(':id/generate-schedule')
@@ -607,19 +409,12 @@ export class TournamentsController {
       throw new HttpException('Invalid tournament ID', HttpStatus.BAD_REQUEST);
     }
 
-    try {
-      const result = await this.tournamentsService.generateRandomSchedule(id, user);
-      return {
-        success: true,
-        message: 'Random schedule generated successfully',
-        ...result
-      };
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException('Failed to generate random schedule', HttpStatus.INTERNAL_SERVER_ERROR);
-    }
+    const result = await this.tournamentsService.generateRandomSchedule(id, user);
+    return {
+      success: true,
+      message: 'Random schedule generated successfully',
+      ...result
+    };
   }
 
   @Get('generate-result-text')
@@ -630,90 +425,65 @@ export class TournamentsController {
     @Query('video') video: string,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    try {
-      if (!startDate || !endDate || !tournamentId) {
-        throw new HttpException('startDate, endDate and tournamentId query parameters are required', HttpStatus.BAD_REQUEST);
-      }
-
-      const from = new Date(startDate);
-      const to = new Date(endDate);
-      if (isNaN(from.getTime()) || isNaN(to.getTime())) {
-        throw new HttpException('Invalid date format', HttpStatus.BAD_REQUEST);
-      }
-
-      let videoFilter: boolean | undefined;
-      if (video !== undefined && video !== '') {
-        if (video === '1') videoFilter = true;
-        else if (video === '0') videoFilter = false;
-        else throw new HttpException('video must be 0 or 1', HttpStatus.BAD_REQUEST);
-      }
-
-      const parsedTournamentId = Number(tournamentId);
-      const isSuperAdmin = user?.role === 1;
-      const isAdmin = user?.role === 2;
-      const isTournamentAdmin = await this.tournamentsService.isUserAdminForTournament(
-        user?.role,
-        user?.id?.toString(),
-        parsedTournamentId,
-      );
-
-      if (!isSuperAdmin && !isAdmin && !isTournamentAdmin) {
-        throw new HttpException('You are not admin of this tournament', HttpStatus.FORBIDDEN);
-      }
-
-      const result = await this.tournamentsService.getGameResultsForTextGeneration(from, to, parsedTournamentId, videoFilter);
-      return result;
-    } catch (error) {
-      logError('GENERATE RESULT TEXT API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!startDate || !endDate || !tournamentId) {
+      throw new HttpException('startDate, endDate and tournamentId query parameters are required', HttpStatus.BAD_REQUEST);
     }
+
+    const from = new Date(startDate);
+    const to = new Date(endDate);
+    if (isNaN(from.getTime()) || isNaN(to.getTime())) {
+      throw new HttpException('Invalid date format', HttpStatus.BAD_REQUEST);
+    }
+
+    let videoFilter: boolean | undefined;
+    if (video !== undefined && video !== '') {
+      if (video === '1') videoFilter = true;
+      else if (video === '0') videoFilter = false;
+      else throw new HttpException('video must be 0 or 1', HttpStatus.BAD_REQUEST);
+    }
+
+    const parsedTournamentId = Number(tournamentId);
+    const isSuperAdmin = user?.role === 1;
+    const isAdmin = user?.role === 2;
+    const isTournamentAdmin = await this.tournamentsService.isUserAdminForTournament(
+      user?.role,
+      user?.id?.toString(),
+      parsedTournamentId,
+    );
+
+    if (!isSuperAdmin && !isAdmin && !isTournamentAdmin) {
+      throw new HttpException('You are not admin of this tournament', HttpStatus.FORBIDDEN);
+    }
+
+    return await this.tournamentsService.getGameResultsForTextGeneration(from, to, parsedTournamentId, videoFilter);
   }
 
   @Get('ongoing-without-schedule')
   async getOngoingTournamentsWithoutSchedule(@CurrentUser() user: JwtPayloadDto) {
-    try {
-      const tournaments = await this.tournamentsService.getOngoingTournamentsWithoutSchedule();
-      return tournaments;
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException('Failed to get ongoing tournaments without schedule', HttpStatus.INTERNAL_SERVER_ERROR);
-    }
+    return await this.tournamentsService.getOngoingTournamentsWithoutSchedule();
   }
 
   @Post('get-players-ratings')
   async getPlayersRatings(@Body() body: { userIds: string[] }) {
-    try {
-      if (!body.userIds || !Array.isArray(body.userIds)) {
-        throw new HttpException('userIds array is required', HttpStatus.BAD_REQUEST);
-      }
-
-      const BATCH_SIZE = 10;
-      const ratings: { userId: string; rating: number | null }[] = [];
-
-      for (let i = 0; i < body.userIds.length; i += BATCH_SIZE) {
-        const batch = body.userIds.slice(i, i + BATCH_SIZE);
-        const batchResults = await Promise.all(
-          batch.map(async (userId) => {
-            const rating = await this.userService.getUserRating(BigInt(userId));
-            return { userId, rating: rating ?? null };
-          })
-        );
-        ratings.push(...batchResults);
-      }
-
-      return ratings;
-    } catch (error) {
-      logError('GET PLAYERS RATINGS API', error);
-      throw new HttpException(
-        error.message || 'Internal Server Error',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!body.userIds || !Array.isArray(body.userIds)) {
+      throw new HttpException('userIds array is required', HttpStatus.BAD_REQUEST);
     }
+
+    const BATCH_SIZE = 10;
+    const ratings: { userId: string; rating: number | null }[] = [];
+
+    for (let i = 0; i < body.userIds.length; i += BATCH_SIZE) {
+      const batch = body.userIds.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.all(
+        batch.map(async (userId) => {
+          const rating = await this.userService.getUserRating(BigInt(userId));
+          return { userId, rating: rating ?? null };
+        })
+      );
+      ratings.push(...batchResults);
+    }
+
+    return ratings;
   }
 
   @Get('health')
@@ -731,23 +501,14 @@ export class TournamentsController {
       throw new HttpException('Only superadmins can run migrations', HttpStatus.FORBIDDEN);
     }
 
-    try {
-      const result = await this.tournamentsService.migrateRegistrationUserIds();
-      return {
-        success: true,
-        message: 'Migration completed',
-        ...result
-      };
-    } catch (error) {
-      logError('MIGRATION API', error);
-      throw new HttpException(
-        error.message || 'Migration failed',
-        error.status || HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    const result = await this.tournamentsService.migrateRegistrationUserIds();
+    return {
+      success: true,
+      message: 'Migration completed',
+      ...result
+    };
   }
 
-  // POST /api/tournaments/:id/subtournament - Create a subtournament (playoff) linked to parent
   @Post(':id/subtournament')
   async createSubtournament(
     @Param('id') parentId: string,
@@ -763,45 +524,33 @@ export class TournamentsController {
       throw new HttpException('Tournament name is required', HttpStatus.BAD_REQUEST);
     }
 
-    try {
-      // Check if user has admin permissions for the parent tournament
-      const isAdmin = await this.tournamentsService.isUserAdminForTournament(
-        user?.role,
-        user?.id?.toString(),
-        id,
-      );
+    const isAdmin = await this.tournamentsService.isUserAdminForTournament(
+      user?.role,
+      user?.id?.toString(),
+      id,
+    );
 
-      if (!isAdmin) {
-        throw new HttpException('Insufficient permissions to create subtournament', HttpStatus.FORBIDDEN);
-      }
-
-      const subtournament = await this.tournamentsService.createSubtournament(id, {
-        tournamentName: body.tournamentName,
-        description: body.description,
-        startingDate: body.startingDate ? new Date(body.startingDate) : undefined,
-      });
-
-      return {
-        success: true,
-        message: 'Subtournament created successfully',
-        subtournament: {
-          id: subtournament.id,
-          tournamentName: subtournament.tournament_name,
-          parentId: subtournament.parent_id,
-          type: subtournament.type,
-          description: subtournament.description,
-          startingDate: subtournament.starting_date,
-        },
-      };
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException(
-        error.message || 'Failed to create subtournament',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      )
+    if (!isAdmin) {
+      throw new HttpException('Insufficient permissions to create subtournament', HttpStatus.FORBIDDEN);
     }
+
+    const subtournament = await this.tournamentsService.createSubtournament(id, {
+      tournamentName: body.tournamentName,
+      description: body.description,
+      startingDate: body.startingDate ? new Date(body.startingDate) : undefined,
+    });
+
+    return {
+      success: true,
+      message: 'Subtournament created successfully',
+      subtournament: {
+        id: subtournament.id,
+        tournamentName: subtournament.tournament_name,
+        parentId: subtournament.parent_id,
+        type: subtournament.type,
+        description: subtournament.description,
+        startingDate: subtournament.starting_date,
+      },
+    };
   }
-  
 }

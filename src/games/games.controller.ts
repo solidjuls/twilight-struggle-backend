@@ -15,7 +15,6 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/auth.decorators';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
-import { logError } from '../common/utils/error-logger';
 import {
   GetGamesQueryDto,
   GameListResponse,
@@ -46,147 +45,102 @@ export class GamesController {
   ) {}
 
   @Get()
-  @Public() // Making this public as game results are typically viewable by everyone
+  @Public()
   async getGames(@Query() query: GetGamesQueryDto): Promise<GameListResponse> {
-    try {
-      const {
-        id,
-        p = '1',
-        pageSize = '20',
-        userFilter,
-        toFilter,
-        video,
-      } = query;
+    const {
+      id,
+      p = '1',
+      pageSize = '20',
+      userFilter,
+      toFilter,
+      video,
+    } = query;
 
-      // Parse query parameters
-      const page = Number(p);
-      const pageSizeNum = Number(pageSize);
+    const page = Number(p);
+    const pageSizeNum = Number(pageSize);
 
-      // Create filter object
-      const filter: GameFilterDto = {};
+    const filter: GameFilterDto = {};
 
-      if (id) {
-        filter.id = Number(id);
-      }
-
-      if (userFilter) {
-        filter.userFilter = userFilter.split(',').map(Number);
-      }
-
-      if (toFilter) {
-        filter.toFilter = toFilter.split(',').map(Number);
-      }
-
-      if (video === 'true') {
-        filter.video = true;
-      }
-
-      const result = await this.gamesService.getGamesWithRatings(
-        filter,
-        page,
-        pageSizeNum,
-      );
-
-      return result;
-    } catch (error) {
-      logError('Games GET', error);
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (id) {
+      filter.id = Number(id);
     }
+
+    if (userFilter) {
+      filter.userFilter = userFilter.split(',').map(Number);
+    }
+
+    if (toFilter) {
+      filter.toFilter = toFilter.split(',').map(Number);
+    }
+
+    if (video === 'true') {
+      filter.video = true;
+    }
+
+    return await this.gamesService.getGamesWithRatings(
+      filter,
+      page,
+      pageSizeNum,
+    );
   }
 
   @Get('top/:count')
   @Public()
   async getTopGames(@Param('count') count: string): Promise<GameListResponse> {
-    try {
-      const topCount = Number(count);
-      
-      if (isNaN(topCount) || topCount <= 0 || topCount > 100) {
+    const topCount = Number(count);
+
+    if (isNaN(topCount) || topCount <= 0 || topCount > 100) {
+      throw new HttpException(
+        'Invalid count parameter. Must be between 1 and 100.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    return await this.gamesService.getGamesWithRatings(
+      {},
+      1,
+      topCount,
+    );
+  }
+
+  @Get('chart-data')
+  @Public()
+  async getChartData(@Query() query: GetGameChartQueryDto) {
+    const { type, userId, fromDate } = query;
+    if (type === 'winType') {
+      if (!userId) {
         throw new HttpException(
-          'Invalid count parameter. Must be between 1 and 100.',
+          'Invalid query parameters',
           HttpStatus.BAD_REQUEST,
         );
       }
-
-      const result = await this.gamesService.getGamesWithRatings(
-        {}, // No filters for top games
-        1, // First page
-        topCount, // Use count as page size
-      );
-
-      return result;
-    } catch (error) {
-      logError('Games GET Top', error);
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-
-    @Get('chart-data')
-  @Public()
-  async getChartData(@Query() query: GetGameChartQueryDto) {
-    try {
-      const { type, userId, fromDate } = query;
-      if (type === 'winType') {
-        if (!userId) {
-          throw new HttpException(
-            'Invalid query parameters',
-            HttpStatus.BAD_REQUEST,
-          );
+      const date = fromDate ? new Date(fromDate) : undefined;
+      const result = await this.gamesService.getWinTypeChartData(userId, date);
+      const serializedData = JSON.stringify(result, (_, value) => {
+        if (typeof value === "bigint") {
+          return value.toString();
         }
-        const date = fromDate ? new Date(fromDate) : undefined;
-        const result = await this.gamesService.getWinTypeChartData(userId, date);
-        const serializedData = JSON.stringify(result, (_, value) => {
-          if (typeof value === "bigint") {
-            return value.toString();
-          }
-          return value;
-        });
-        return serializedData;
-      }
-    }
-    catch (error) {
-      logError('Games GET Chart Data', error);
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+        return value;
+      });
+      return serializedData;
     }
   }
 
   @Get(':id')
   @Public()
   async getGameById(@Param('id') id: string) {
-    try {
-      const game = await this.gamesService.getGameById(id);
-      if (!game) {
-        throw new HttpException(
-          'Game not found',
-          HttpStatus.NOT_FOUND,
-        );
-      }
-
-      return game;
-    } catch (error) {
-      logError('Games GET by ID', error);
-      if (error instanceof HttpException) {
-        throw error;
-      }
+    const game = await this.gamesService.getGameById(id);
+    if (!game) {
       throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
+        'Game not found',
+        HttpStatus.NOT_FOUND,
       );
     }
+
+    return game;
   }
 
-  
+
   getSeriesWinner(games: {
     id: bigint;
     usa_player_id: bigint;
@@ -273,60 +227,42 @@ export class GamesController {
 
   @Post('submit')
   async submitGame(@Body() submitGameRequest: SubmitGameRequestDto, @CurrentUser() user: JwtPayloadDto) {
-    try {
-      const data = submitGameRequest.data;
+    const data = submitGameRequest.data;
 
-      const result = await this.gamesService.submitGame(submitGameRequest.data);
+    const result = await this.gamesService.submitGame(submitGameRequest.data);
 
-      if (result && submitGameRequest.data.scheduleId) {
-        const updatedSchedule = await this.scheduleService.updateSchedule({
-          gameResultId: result.id,
-          scheduleId: Number(submitGameRequest.data.scheduleId),
-        });
-        
-        if (updatedSchedule.best_of) {
-          // this.updateGamesScheduleWithBestOf(data, updatedSchedule.due_date, updatedSchedule.best_of)
-        }
+    if (result && submitGameRequest.data.scheduleId) {
+      const updatedSchedule = await this.scheduleService.updateSchedule({
+        gameResultId: result.id,
+        scheduleId: Number(submitGameRequest.data.scheduleId),
+      });
+
+      if (updatedSchedule.best_of) {
+        // this.updateGamesScheduleWithBestOf(data, updatedSchedule.due_date, updatedSchedule.best_of)
       }
-      return result;
-    } catch (error) {
-      logError('Games POST Submit', error);
-      throw new HttpException(
-        error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
     }
+    return result;
   }
 
   @Post('recreate')
   @UseGuards(JwtAuthGuard)
   async recreateGame(@Body() body: { data: RecreateGameDto }, @Req() req: any) {
-    try {
-      const user = req.user;
-      const data = body.data;
-      const result = await this.gamesService.recreateGame(data, user.role, user.mail);
+    const user = req.user;
+    const data = body.data;
+    const result = await this.gamesService.recreateGame(data, user.role, user.mail);
 
-      // If scheduleId is provided, update the schedule with the game result
-      if (result && data.scheduleId) {
-        await this.scheduleService.updateSchedule({
-          gameResultId: result.id,
-          scheduleId: Number(data.scheduleId),
-        });
-      }
-
-      // Convert BigInt to string for JSON serialization
-      const resultParsed = JSON.stringify(result, (_key, value) =>
-        typeof value === 'bigint' ? value.toString() : value,
-      );
-
-      return JSON.parse(resultParsed);
-    } catch (error) {
-      logError('Games recreate', error);
-      throw new HttpException(
-        error.message || 'Internal server error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (result && data.scheduleId) {
+      await this.scheduleService.updateSchedule({
+        gameResultId: result.id,
+        scheduleId: Number(data.scheduleId),
+      });
     }
+
+    const resultParsed = JSON.stringify(result, (_key, value) =>
+      typeof value === 'bigint' ? value.toString() : value,
+    );
+
+    return JSON.parse(resultParsed);
   }
 
   @Post(':id/resync')
@@ -361,7 +297,7 @@ export class GamesController {
   getHealth() {
     return {
       status: 'Games API is healthy',
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
   }
 }

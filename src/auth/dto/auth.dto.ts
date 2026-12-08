@@ -9,6 +9,9 @@ export class LoginDto {
 
   @ApiPropertyOptional({ description: 'Remember me — persists cookie for 30 days if true' })
   rememberMe?: boolean;
+
+  @ApiPropertyOptional({ description: 'reCAPTCHA verification token' })
+  recaptchaToken?: string;
 }
 
 export class ImpersonateDto {

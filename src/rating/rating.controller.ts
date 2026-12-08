@@ -14,7 +14,6 @@ import {
   PlayerRatingListResponse,
   PlayerRatingHistoryDto,
 } from './dto/rating.dto';
-import { logError } from '../common/utils/error-logger';
 
 @Controller('rating')
 @UseGuards(JwtAuthGuard)
@@ -26,46 +25,32 @@ export class RatingController {
   async getPlayerRatings(
     @Query() query: GetPlayerRatingsQueryDto,
   ): Promise<PlayerRatingListResponse> {
-    try {
-      const {
-        p = '1',
-        pso = '100',
-        page: newPage,
-        playerFilter,
-        countrySelected,
-        playdeck,
-        orderDirection = 'desc',
-      } = query;
+    const {
+      p = '1',
+      pso = '100',
+      page: newPage,
+      playerFilter,
+      countrySelected,
+      playdeck,
+      orderDirection = 'desc',
+    } = query;
 
-      // Parse parameters - support both legacy (p, pso) and new (page, pageSize) parameters
-      const page = Number(newPage || p);
-      const pageSize = Number(pso);
-      const playerIds = playerFilter ? playerFilter.split(',').filter(id => id.trim()) : undefined;
+    const page = Number(newPage || p);
+    const pageSize = Number(pso);
+    const playerIds = playerFilter ? playerFilter.split(',').filter(id => id.trim()) : undefined;
 
-      if (page < 1) {
-        throw new HttpException('Page must be greater than 0', HttpStatus.BAD_REQUEST);
-      }
-
-      const result = await this.ratingService.getPlayerRatings({
-        page,
-        pageSize,
-        playerIds,
-        countryId: countrySelected,
-        playdeckName: playdeck,
-        orderDirection,
-      });
-
-      return result;
-    } catch (error) {
-      logError('Rating GET', error);
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (page < 1) {
+      throw new HttpException('Page must be greater than 0', HttpStatus.BAD_REQUEST);
     }
+
+    return await this.ratingService.getPlayerRatings({
+      page,
+      pageSize,
+      playerIds,
+      countryId: countrySelected,
+      playdeckName: playdeck,
+      orderDirection,
+    });
   }
 
   @Get("history")
@@ -73,40 +58,29 @@ export class RatingController {
   async getRatingHistory(
     @Query() query: PlayerRatingHistoryDto,
   ): Promise<any> {
-    try {
-      const {
-        userId,
-        fromDate,
-      } = query;
+    const {
+      userId,
+      fromDate,
+    } = query;
 
-      if (!userId) {
-        throw new HttpException('userId is required', HttpStatus.BAD_REQUEST);
-      }
-
-      const date = fromDate ? new Date(fromDate) : undefined;
-      const result = await this.ratingService.getRatingHistory({
-        userId,
-        fromDate: date,
-      });
-      
-      const serializedData = JSON.stringify(result, (_, value) => {
-        if (typeof value === "bigint") {
-          return value.toString();
-        }
-        return value;
-      });
-
-      return serializedData;
-    } catch (error) {
-      logError('Rating GET', error);
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      throw new HttpException(
-        'Internal Server Error',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+    if (!userId) {
+      throw new HttpException('userId is required', HttpStatus.BAD_REQUEST);
     }
+
+    const date = fromDate ? new Date(fromDate) : undefined;
+    const result = await this.ratingService.getRatingHistory({
+      userId,
+      fromDate: date,
+    });
+
+    const serializedData = JSON.stringify(result, (_, value) => {
+      if (typeof value === "bigint") {
+        return value.toString();
+      }
+      return value;
+    });
+
+    return serializedData;
   }
 
   @Get('health')

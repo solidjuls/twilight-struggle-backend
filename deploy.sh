@@ -36,6 +36,9 @@ if [[ "${ENV}" == "prod" ]]; then
     "NEXT_PUBLIC_URL=https://twilight-struggle.com"
     "CORS_ORIGINS=https://twilight-struggle.com"
     "SHRKBOT_API_URL=https://shrkbot.com/api/twilight-struggle/v1"
+    "GCP_PROJECT_ID=api-cron-service"
+    "GCP_REGION=us-central1"
+    "GMAIL_DAILY_SEND_LIMIT=300"
   )
 else
   ENV_VARS+=(
@@ -88,3 +91,45 @@ gcloud run deploy "${SERVICE_NAME}" \
 echo ""
 echo "✅ Deployed ${SERVICE_NAME} (${ENV})!"
 echo "🔗 URL: $(gcloud run services describe ${SERVICE_NAME} --region ${REGION} --format 'value(status.url)')"
+
+# ─── Cloud Tasks & Scheduler setup (run once per environment) ─
+# Uncomment and run these manually after first deploy.
+# They are idempotent — safe to re-run.
+#
+# SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} --region ${REGION} --format 'value(status.url)')
+#
+# # Create email queue (rate-limited to 2 dispatches/sec for Gmail)
+# gcloud tasks queues create email-queue \
+#   --project="${PROJECT_ID}" \
+#   --location="${REGION}" \
+#   --max-dispatches-per-second=2 \
+#   --max-attempts=5 \
+#   --min-backoff=60s \
+#   --max-backoff=3600s \
+#   --max-doublings=3
+#
+# # Create Discord queue (higher rate, Discord can handle it)
+# gcloud tasks queues create discord-queue \
+#   --project="${PROJECT_ID}" \
+#   --location="${REGION}" \
+#   --max-dispatches-per-second=5 \
+#   --max-attempts=5 \
+#   --min-backoff=30s \
+#   --max-backoff=1800s \
+#   --max-doublings=3
+#
+# # Create daily reminder scheduler job (9:00 AM UTC)
+# gcloud scheduler jobs create http daily-reminders-${ENV} \
+#   --project="${PROJECT_ID}" \
+#   --location="${REGION}" \
+#   --schedule="0 9 * * *" \
+#   --uri="${SERVICE_URL}/api/tasks/daily-reminders" \
+#   --http-method=POST \
+#   --oidc-service-account-email="${ENV}-cloud-tasks@${PROJECT_ID}.iam.gserviceaccount.com" \
+#   --oidc-token-audience="${SERVICE_URL}"
+#
+# # After creating queues, set SERVICE_URL and CLOUD_TASKS_SERVICE_ACCOUNT env vars:
+# gcloud run services update ${SERVICE_NAME} \
+#   --set-env-vars="SERVICE_URL=${SERVICE_URL},CLOUD_TASKS_SERVICE_ACCOUNT=${ENV}-cloud-tasks@${PROJECT_ID}.iam.gserviceaccount.com" \
+#   --region=${REGION} \
+#   --project=${PROJECT_ID}

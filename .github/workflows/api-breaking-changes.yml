@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main, gc-deploy]
 
+permissions:
+  pull-requests: write
+  contents: read
+
 env: &app-env
   DATABASE_URL: mysql://localhost:3306/dummy
   SECRET: ci-placeholder
@@ -47,8 +51,11 @@ jobs:
           fi
 
       # --- Generate base spec ---
+      - name: Discard build artifacts
+        run: git checkout -- . && git clean -fd
+
       - name: Checkout base branch
-        run: git checkout ${{ github.event.pull_request.base.sha }}
+        run: git checkout -f ${{ github.event.pull_request.base.sha }}
 
       - name: Install dependencies (base)
         run: npm ci || true
@@ -71,12 +78,18 @@ jobs:
       # --- Compare & version bump ---
       - name: Install oasdiff
         run: |
-          curl -sL https://github.com/tufin/oasdiff/releases/latest/download/oasdiff_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz | tar xz -C /usr/local/bin oasdiff
+          # Get latest version from GitHub API
+          VERSION=$(curl -sL "https://api.github.com/repos/oasdiff/oasdiff/releases/latest" | grep '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')
+          OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+          ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+          # Darwin uses "all" instead of arch
+          if [ "$OS" = "darwin" ]; then ARCH="all"; fi
+          curl -sL "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_${OS}_${ARCH}.tar.gz" | tar xz -C /usr/local/bin oasdiff
 
       - name: Read current version
         id: current
         run: |
-          git checkout ${{ github.head_ref }}
+          git checkout -f ${{ github.head_ref }}
           VERSION=$(node -e "console.log(require('./api-version.json').version)")
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
@@ -109,25 +122,21 @@ jobs:
           esac
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
-          # Save reports for the comment step
-          echo "breaking_report<<REPORT_EOF" >> $GITHUB_OUTPUT
-          echo "$BREAKING" >> $GITHUB_OUTPUT
-          echo "REPORT_EOF" >> $GITHUB_OUTPUT
-
-          echo "changes_report<<REPORT_EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGES" >> $GITHUB_OUTPUT
-          echo "REPORT_EOF" >> $GITHUB_OUTPUT
+          # Save reports to files (safe for arbitrary content)
+          echo "$BREAKING" > /tmp/breaking_report.txt
+          echo "$CHANGES" > /tmp/changes_report.txt
 
       - name: Post PR comment
         if: steps.diff.outputs.bump != 'none' && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
+            const fs = require('fs');
             const bump = '${{ steps.diff.outputs.bump }}';
             const current = '${{ steps.current.outputs.version }}';
             const next = '${{ steps.diff.outputs.new_version }}';
-            const breaking = `${{ steps.diff.outputs.breaking_report }}`;
-            const changes = `${{ steps.diff.outputs.changes_report }}`;
+            const breaking = fs.readFileSync('/tmp/breaking_report.txt', 'utf8').trim();
+            const changes = fs.readFileSync('/tmp/changes_report.txt', 'utf8').trim();
 
             const icon = bump === 'major' ? '🔴' : '🟡';
             const label = bump === 'major' ? 'BREAKING' : 'non-breaking';

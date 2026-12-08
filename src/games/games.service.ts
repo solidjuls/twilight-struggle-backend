@@ -11,6 +11,9 @@ import {
 } from './dto/game.dto';
 import { PrismaClient } from '@prisma/client';
 import { ShrkbotService } from 'src/shrkbot/shrkbot.service';
+import { TaskQueueService } from 'src/task-queue/task-queue.service';
+import { ConfigService } from '@nestjs/config';
+import { EmailService, SMTPConfig } from 'src/email/email.service';
 
 const FRIENDLY_GAME = 47
 
@@ -20,6 +23,9 @@ export class GamesService {
     private readonly databaseService: DatabaseService,
     private readonly ratingService: RatingService,
     private readonly shrkbotService: ShrkbotService,
+    private readonly taskQueueService: TaskQueueService,
+    private readonly configService: ConfigService,
+    private readonly emailService: EmailService,
   ) {}
 
   private async createPrismaFilter(filter: GameFilterDto): Promise<any> {
@@ -385,6 +391,13 @@ export class GamesService {
 
       await this.shrkbotService.syncGame(result.id);
 
+      // TODO: Restore when Cloud Tasks are fully tested
+      // await this.taskQueueService.enqueueDiscordTask({
+      //   type: 'sync-game',
+      //   gameId: result.id.toString(),
+      // });
+      // await this.enqueueGameSubmittedEmail(data, result);
+
       // Convert BigInt to string for JSON serialization
       const resultParsed = JSON.stringify(result, (_key, value) =>
         typeof value === 'bigint' ? value.toString() : value,
@@ -394,6 +407,62 @@ export class GamesService {
     } catch (error) {
       console.error('Error submitting game:', error);
       throw error;
+    }
+  }
+
+  private async enqueueGameSubmittedEmail(data: SubmitGameDto, result: any): Promise<void> {
+    try {
+      const tournamentId = Number(data.tournamentId);
+
+      const [tournament, admins, usaPlayer, ussrPlayer] = await Promise.all([
+        this.databaseService.tournaments.findUnique({
+          where: { id: tournamentId },
+          select: { tournament_name: true },
+        }),
+        this.databaseService.tournament_admins.findMany({
+          where: { tournamentId },
+          select: { users: { select: { email: true } } },
+        }),
+        this.databaseService.users.findUnique({
+          where: { id: BigInt(data.usaPlayerId) },
+          select: { first_name: true, last_name: true },
+        }),
+        this.databaseService.users.findUnique({
+          where: { id: BigInt(data.ussrPlayerId) },
+          select: { first_name: true, last_name: true },
+        }),
+      ]);
+
+      const adminEmails = admins
+        .map(a => a.users?.email)
+        .filter((e): e is string => !!e);
+
+      if (adminEmails.length === 0) return;
+
+      const usaName = `${usaPlayer?.first_name || ''} ${usaPlayer?.last_name || ''}`.trim();
+      const ussrName = `${ussrPlayer?.first_name || ''} ${ussrPlayer?.last_name || ''}`.trim();
+      const tournamentName = tournament?.tournament_name || 'Unknown Tournament';
+
+      const html = this.emailService.gameSubmittedBodyEmail(
+        data.gameCode,
+        tournamentName,
+        usaName,
+        ussrName,
+        data.gameWinner,
+        new Date().toISOString().slice(0, 10),
+      );
+
+      await this.taskQueueService.enqueueEmailTask({
+        type: 'game-submitted',
+        to: adminEmails,
+        subject: `Game ${data.gameCode} reported — ${tournamentName}`,
+        html,
+        gameCode: data.gameCode,
+        usaPlayerId: data.usaPlayerId,
+        ussrPlayerId: data.ussrPlayerId,
+      });
+    } catch (error) {
+      console.error('Failed to enqueue game-submitted email:', error);
     }
   }
 
@@ -707,6 +776,12 @@ export class GamesService {
     // Only past the catch is the transaction committed.
     await this.shrkbotService.syncGame(Number(input.oldId));
 
+    // TODO: Restore when Cloud Tasks are fully tested
+    // await this.taskQueueService.enqueueDiscordTask({
+    //   type: 'sync-game',
+    //   gameId: input.oldId?.toString(),
+    // });
+
     return { success: true };
   }
 
@@ -832,6 +907,12 @@ export class GamesService {
 
     // Only past the catch is the transaction committed.
     await this.shrkbotService.deleteGame(Number(input.oldId));
+
+    // TODO: Restore when Cloud Tasks are fully tested
+    // await this.taskQueueService.enqueueDiscordTask({
+    //   type: 'delete-game',
+    //   gameId: input.oldId?.toString(),
+    // });
 
     return { success: true };
   }

@@ -124,7 +124,7 @@ export class AuthService {
 
     // Generate token for password reset
     const resetToken = this.generateHash(mail);
-    const resetUrl = `${process.env.NEXT_PUBLIC_URL || 'http://localhost:3000'}/reset-password/${resetToken}`;
+    const resetUrl = `${process.env.NEXT_PUBLIC_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
 
     // Get SMTP configuration from environment variables
     const smtpConfig: SMTPConfig = {
