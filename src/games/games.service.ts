@@ -389,14 +389,14 @@ export class GamesService {
         },
       });
 
-      // Enqueue async tasks instead of blocking
-      await this.taskQueueService.enqueueDiscordTask({
-        type: 'sync-game',
-        gameId: result.id.toString(),
-      });
+      await this.shrkbotService.syncGame(result.id);
 
-      // Send email notification to tournament admin
-      await this.enqueueGameSubmittedEmail(data, result);
+      // TODO: Restore when Cloud Tasks are fully tested
+      // await this.taskQueueService.enqueueDiscordTask({
+      //   type: 'sync-game',
+      //   gameId: result.id.toString(),
+      // });
+      // await this.enqueueGameSubmittedEmail(data, result);
 
       // Convert BigInt to string for JSON serialization
       const resultParsed = JSON.stringify(result, (_key, value) =>
@@ -774,10 +774,13 @@ export class GamesService {
     }
 
     // Only past the catch is the transaction committed.
-    await this.taskQueueService.enqueueDiscordTask({
-      type: 'sync-game',
-      gameId: input.oldId?.toString(),
-    });
+    await this.shrkbotService.syncGame(Number(input.oldId));
+
+    // TODO: Restore when Cloud Tasks are fully tested
+    // await this.taskQueueService.enqueueDiscordTask({
+    //   type: 'sync-game',
+    //   gameId: input.oldId?.toString(),
+    // });
 
     return { success: true };
   }
@@ -903,10 +906,13 @@ export class GamesService {
     }
 
     // Only past the catch is the transaction committed.
-    await this.taskQueueService.enqueueDiscordTask({
-      type: 'delete-game',
-      gameId: input.oldId?.toString(),
-    });
+    await this.shrkbotService.deleteGame(Number(input.oldId));
+
+    // TODO: Restore when Cloud Tasks are fully tested
+    // await this.taskQueueService.enqueueDiscordTask({
+    //   type: 'delete-game',
+    //   gameId: input.oldId?.toString(),
+    // });
 
     return { success: true };
   }

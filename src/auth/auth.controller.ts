@@ -4,15 +4,20 @@ import { AuthService } from './auth.service';
 import { LoginDto, ImpersonateDto, ResetPasswordDto } from './dto/auth.dto';
 import { Public, CurrentUser } from './decorators/auth.decorators';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RecaptchaService } from '../recaptcha/recaptcha.service';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private recaptchaService: RecaptchaService,
+  ) {}
 
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
+    await this.recaptchaService.verify(loginDto.recaptchaToken);
     const { user, token } = await this.authService.login(loginDto);
 
     const cookieName = process.env.NEXT_PUBLIC_TOKEN_COOKIE_NAME || '__access_token__';
@@ -66,7 +71,8 @@ export class AuthController {
   @Public()
   @Post('reset-password-request')
   @HttpCode(HttpStatus.OK)
-  async resetPasswordRequest(@Body() body: { mail: string }) {
+  async resetPasswordRequest(@Body() body: { mail: string; recaptchaToken?: string }) {
+    await this.recaptchaService.verify(body.recaptchaToken);
     return this.authService.resetPasswordRequest(body.mail);
   }
 

@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { RecaptchaService } from '../recaptcha/recaptcha.service';
 import {
   GetUsersQueryDto,
   UsersListResponse,
@@ -31,7 +32,10 @@ import {
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly recaptchaService: RecaptchaService,
+  ) {}
 
   @Get()
   @Public()
@@ -127,6 +131,7 @@ export class UsersController {
   async createUser(
     @Body() userData: CreateUserDto,
   ) {
+    await this.recaptchaService.verify(userData.recaptchaToken);
     const result = await this.usersService.createUser(userData);
 
     if (!result.success) {

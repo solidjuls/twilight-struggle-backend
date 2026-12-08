@@ -140,6 +140,9 @@ export class CreateUserDto {
 
   @ApiPropertyOptional({ description: 'Country ID' })
   country?: number;
+
+  @ApiPropertyOptional({ description: 'reCAPTCHA verification token' })
+  recaptchaToken?: string;
 }
 
 export class UpdateUserDto {
