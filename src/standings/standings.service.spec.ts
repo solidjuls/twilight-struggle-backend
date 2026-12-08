@@ -479,3 +479,267 @@ describe('StandingsService.getStandings playoff ordering', () => {
     expect(playoffOrders).toEqual([1, 2]);
   });
 });
+
+// ── unknown players (not in standings) ──────────────────────────────
+
+describe('StandingsService.getStandings unknown players', () => {
+  it('excludes players found in games but not in standings from the results', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10])],
+      games: [game(10, 99, '1')],
+    });
+    db.users.findFirst = jest.fn().mockResolvedValue(user(99, 'Ghost', 'Player', 'DE'));
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    expect(result.find(p => p.userId === '99')).toBeUndefined();
+    expect(result).toHaveLength(1);
+  });
+
+  it('still counts W/L for known opponents of unknown players', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10])],
+      games: [game(10, 99, '1')],
+    });
+    db.users.findFirst = jest.fn().mockResolvedValue(user(99, 'Ghost', 'Player'));
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    const p10 = result.find(p => p.userId === '10')!;
+    expect(p10.gamesWon).toBe(1);
+    expect(p10.gamesLost).toBe(0);
+  });
+});
+
+// ── null game_winner ────────────────────────────────────────────────
+
+describe('StandingsService.getStandings with null game_winner', () => {
+  it('does not count null winner as a win, loss, or tie', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10, 20])],
+      games: [
+        game(10, 20, '1'),
+        { usa_player_id: BigInt(10), ussr_player_id: BigInt(20), game_winner: null },
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    const p10 = result.find(p => p.userId === '10')!;
+    expect(p10.gamesWon).toBe(1);
+    expect(p10.gamesLost).toBe(0);
+    expect(p10.gamesTied).toBe(0);
+  });
+
+  it('does not create an H2H entry for null winner games', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10, 20])],
+      games: [
+        { usa_player_id: BigInt(10), ussr_player_id: BigInt(20), game_winner: null },
+        { usa_player_id: BigInt(10), ussr_player_id: BigInt(20), game_winner: null },
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // Both players have 0W-0L-0T → winRate 0, SoS 0
+    // H2H is empty so it cannot break the tie — order is deterministic but not H2H-driven
+    expect(result).toHaveLength(2);
+    expect(result[0].winRate).toBe(0);
+    expect(result[1].winRate).toBe(0);
+  });
+
+  it('still tracks opponents for SoS when winner is null', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10, 20, 30])],
+      games: [
+        game(10, 30, '1'),       // 10 beats 30
+        { usa_player_id: BigInt(20), ussr_player_id: BigInt(30), game_winner: null },
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // 10: 1W (1.0), 20: 0 games (0.0), 30: 0W-1L (0.0)
+    // 20's opponents: [30] (null game still adds opponents) → SoS = winRate(30) = 0.0
+    // 30's opponents: [10, 20] → SoS = (1.0 + 0.0) / 2 = 0.5
+    const p20 = result.find(p => p.userId === '20')!;
+    const p30 = result.find(p => p.userId === '30')!;
+    expect(p20.sos).toBe(0);
+    expect(p30.sos).toBeCloseTo(0.5);
+  });
+});
+
+// ── forfeited players' games still count ────────────────────────────
+
+describe('StandingsService.getStandings forfeited player games still count', () => {
+  it('counts opponent wins against a forfeited player', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10, 20, 30])],
+      games: [
+        game(10, 20, '1'),  // 10 beats 20
+        game(20, 30, '1'),  // 20 beats 30
+      ],
+      forfeited: [{ userId: BigInt(20) }],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // Player 20 is excluded from standings
+    expect(result.find(p => p.userId === '20')).toBeUndefined();
+
+    // But player 10 still gets credit for beating 20
+    const p10 = result.find(p => p.userId === '10')!;
+    expect(p10.gamesWon).toBe(1);
+
+    // And player 30 still gets credit for losing to 20
+    const p30 = result.find(p => p.userId === '30')!;
+    expect(p30.gamesLost).toBe(1);
+  });
+
+  it('includes forfeited player games in SoS calculations', async () => {
+    const db = databaseDouble({
+      standings: [standingRow('A', null, [10, 20, 30])],
+      games: [
+        game(10, 20, '1'),  // 10 beats 20
+        game(30, 20, '1'),  // 30 beats 20
+      ],
+      forfeited: [{ userId: BigInt(20) }],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // Player 20 excluded
+    expect(result.find(p => p.userId === '20')).toBeUndefined();
+
+    // 10's opponents: [20] → SoS = winRate(20) = 0.0 (20 lost both)
+    // 30's opponents: [20] → SoS = winRate(20) = 0.0
+    const p10 = result.find(p => p.userId === '10')!;
+    expect(p10.sos).toBe(0);
+  });
+});
+
+// ── playoff H2H for 2-player tie ────────────────────────────────────
+
+describe('StandingsService.getStandings playoff H2H for two-player tie', () => {
+  it('uses H2H to break a two-player tie in playoff order', async () => {
+    const db = databaseDouble({
+      standings: [
+        standingRow('A', null, [10, 40]),
+        standingRow('B', null, [30, 50]),
+      ],
+      games: [
+        game(10, 40, '1'),   // 10 first in A (1.0)
+        game(30, 50, '1'),   // 30 first in B (1.0)
+        game(30, 10, '1'),   // 30 beats 10 — H2H between first-place players
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // First-place: 10 (1.0) and 30 (1.0) — tied on winRate
+    // H2H: 30 beat 10 once, 10 never beat 30 → 30 wins the tiebreak
+    const firstPlace = result.filter(p => p.standingOrder === 1);
+    expect(firstPlace).toHaveLength(2);
+
+    const p30 = firstPlace.find(p => p.userId === '30')!;
+    const p10 = firstPlace.find(p => p.userId === '10')!;
+    expect(p30.playoffOrder).toBe(1);
+    expect(p10.playoffOrder).toBe(2);
+  });
+});
+
+// ── playoff H2H skipped when not all tied players played each other ─
+
+describe('StandingsService.getStandings playoff H2H skipped for incomplete groups', () => {
+  it('falls back to SoS when 3 tied players have not played each other at all', async () => {
+    const db = databaseDouble({
+      standings: [
+        standingRow('A', null, [10, 40]),
+        standingRow('B', null, [20, 50]),
+        standingRow('C', null, [30, 60]),
+      ],
+      games: [
+        game(10, 40, '1'),   // 10 first in A (1.0)
+        game(20, 50, '1'),   // 20 first in B (1.0)
+        game(30, 60, '1'),   // 30 first in C (1.0)
+        // None of 10, 20, 30 have played each other → allPlayed = false
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // First-place: 10, 20, 30 — all at 1.0, no H2H between any pair
+    // SoS:
+    //   10 opponents: [40(0.0)] → SoS = 0.0
+    //   20 opponents: [50(0.0)] → SoS = 0.0
+    //   30 opponents: [60(0.0)] → SoS = 0.0
+    // All SoS equal → stable sort preserves original order
+    const firstPlace = result.filter(p => p.standingOrder === 1);
+    expect(firstPlace).toHaveLength(3);
+
+    const playoffOrders = firstPlace.map(p => p.playoffOrder).sort((a, b) => a - b);
+    expect(playoffOrders).toEqual([1, 2, 3]);
+  });
+});
+
+// ── playoff sort resolves tiers independently ───────────────────────
+
+describe('StandingsService.getStandings playoff sort with mixed tiers', () => {
+  it('sorts each winRate tier independently in playoff order', async () => {
+    const db = databaseDouble({
+      standings: [
+        standingRow('A', null, [10, 40]),
+        standingRow('B', null, [20, 50]),
+        standingRow('C', null, [30, 60]),
+      ],
+      games: [
+        game(10, 40, '1'),   // 10: 1W (1.0)
+        game(20, 50, '1'),   // 20: 1W (1.0)
+        game(60, 30, '1'),   // 60: 1W (1.0), 30: 0W-1L (0.0)
+        game(30, 40, '1'),   // 30: 1W-1L (0.5)
+      ],
+    });
+    const service = await buildService(db);
+
+    const result = await service.getStandings(String(TOURNAMENT_ID));
+
+    // First-place: 10 (1.0), 20 (1.0), 60 (1.0) — three-way tie at 1.0
+    // 30 (0.5), 40 (0.0), 50 (0.0) — rest
+    //
+    // Tier 1.0 — {10, 20, 60}: no H2H between any pair → SoS only
+    //   10 opponents: [40(0.0)]             → SoS = 0.0
+    //   20 opponents: [50(0.0)]             → SoS = 0.0
+    //   60 opponents: [30(0.5)]             → SoS = 0.5
+    //   Order: 60 (0.5), then 10 and 20 tied (0.0)
+    //
+    // Tier 0.0 — {40, 50}: no H2H → SoS only
+    //   40 opponents: [10(1.0), 30(0.5)]   → SoS = 0.75
+    //   50 opponents: [20(1.0)]            → SoS = 1.0
+    //   Order: 50 (1.0), 40 (0.75)
+    //
+    // Rest (standingOrder ≠ 1): 30 (0.5), 40 (0.0), 50 (0.0)
+    //   sortPlayoffGroup tiers: 30 (0.5) alone → first
+    //   Tier 0.0: 40 vs 50 — SoS: 50 (1.0) > 40 (0.75)
+    //   Order: 30, 50, 40
+
+    const firstPlace = result.filter(p => p.standingOrder === 1).sort((a, b) => a.playoffOrder - b.playoffOrder);
+    expect(firstPlace[0].userId).toBe('60');
+    expect(firstPlace[1].userId).toBe('10');
+    expect(firstPlace[2].userId).toBe('20');
+
+    const rest = result.filter(p => p.standingOrder !== 1).sort((a, b) => a.playoffOrder - b.playoffOrder);
+    expect(rest[0].userId).toBe('30');
+    expect(rest[1].userId).toBe('50');
+    expect(rest[2].userId).toBe('40');
+  });
+});
