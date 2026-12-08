@@ -49,9 +49,13 @@ const databaseDouble = () => {
       findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue(storedGame()),
       delete: jest.fn().mockResolvedValue(storedGame()),
+      create: jest.fn().mockResolvedValue({ id: BigInt(GAME_ID) }),
     },
     game_results_modified_log: { create: jest.fn().mockResolvedValue({}) },
-    ratings_history: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    ratings_history: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     schedule: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   };
 
@@ -555,5 +559,177 @@ describe('GamesService.getWinTypeChartData', () => {
     await expect(service.getWinTypeChartData('11')).rejects.toThrow('Failed to fetch chart data');
 
     jest.restoreAllMocks();
+  });
+});
+
+// ── recreateGame ratings flow ───────────────────────────────────────
+
+describe('GamesService.recreateGame ratings flow', () => {
+  let service: GamesService;
+  let db: ReturnType<typeof databaseDouble>;
+  let calculateRating: jest.Mock;
+  let syncGame: jest.Mock;
+  let txDeleteMany: jest.Mock;
+  let txCreateMany: jest.Mock;
+
+  beforeEach(async () => {
+    calculateRating = jest.fn().mockResolvedValue({
+      newUsaRating: 5666, newUssrRating: 5736, usaRating: 5578, ussrRating: 5824,
+    });
+    syncGame = jest.fn().mockResolvedValue(undefined);
+    txDeleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    txCreateMany = jest.fn().mockResolvedValue({ count: 2 });
+
+    db = databaseDouble();
+    db.transactionClient.game_results.findFirst = jest.fn().mockResolvedValue(storedGame());
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([]);
+    db.transactionClient.game_results.update = jest.fn().mockResolvedValue(storedGame());
+    db.transactionClient.game_results.delete = jest.fn().mockResolvedValue(storedGame());
+    db.transactionClient.game_results.create = jest.fn().mockResolvedValue({ id: BigInt(GAME_ID) });
+    db.transactionClient.ratings_history.deleteMany = txDeleteMany;
+    db.transactionClient.ratings_history.createMany = txCreateMany;
+    db.transactionClient.schedule.updateMany = jest.fn().mockResolvedValue({ count: 0 });
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        GamesService,
+        { provide: DatabaseService, useValue: db },
+        { provide: RatingService, useValue: { calculateRating } },
+        { provide: ShrkbotService, useValue: { syncGame, deleteGame: jest.fn(), pushGame: jest.fn() } },
+        { provide: TaskQueueService, useValue: { enqueueEmailTask: jest.fn(), enqueueDiscordTask: jest.fn() } },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+        { provide: EmailService, useValue: { gameSubmittedBodyEmail: jest.fn() } },
+      ],
+    }).compile();
+
+    service = module.get<GamesService>(GamesService);
+  });
+
+  it('skips rating recalculation when only metadata changed', async () => {
+    await service.recreateGame(recreation(), 1, 'admin@example.com');
+
+    expect(calculateRating).not.toHaveBeenCalled();
+    expect(txDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it('does not write rating fields on a metadata-only update', async () => {
+    await service.recreateGame(recreation(), 1, 'admin@example.com');
+
+    const txUpdate = db.transactionClient.game_results.update as jest.Mock;
+    const updateData = txUpdate.mock.calls[0][0].data;
+    expect(updateData).not.toHaveProperty('usa_previous_rating');
+    expect(updateData).not.toHaveProperty('ussr_previous_rating');
+  });
+
+  it('recalculates ratings for every affected game when the winner changes', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(GAME_ID), created_at: new Date('2026-07-20'), game_date: new Date('2026-07-20'), usa_player_id: BigInt(11), ussr_player_id: BigInt(22), game_winner: '1', game_code: 'R1', tournament_id: 7 },
+      { id: BigInt(2048), created_at: new Date('2026-07-21'), game_date: new Date('2026-07-21'), usa_player_id: BigInt(33), ussr_player_id: BigInt(44), game_winner: '2', game_code: 'R2', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ gameWinner: '2' }), 1, 'admin@example.com');
+
+    expect(calculateRating).toHaveBeenCalledTimes(2);
+    expect(txDeleteMany).toHaveBeenCalled();
+  });
+
+  it('passes the transaction client to calculateRating so it reads within the same transaction', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(GAME_ID), created_at: new Date('2026-07-20'), game_date: new Date('2026-07-20'), usa_player_id: BigInt(11), ussr_player_id: BigInt(22), game_winner: '1', game_code: 'R1', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ gameWinner: '2' }), 1, 'admin@example.com');
+
+    expect(calculateRating).toHaveBeenCalledWith(
+      expect.objectContaining({ prismaTransaction: expect.any(Object) }),
+    );
+  });
+
+  it('creates rating history with game_code recr when recreating', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(GAME_ID), created_at: new Date('2026-07-20'), game_date: new Date('2026-07-20'), usa_player_id: BigInt(11), ussr_player_id: BigInt(22), game_winner: '1', game_code: 'R1', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ gameWinner: '2' }), 1, 'admin@example.com');
+
+    expect(txCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({ game_code: 'recr', player_id: BigInt(USA_PLAYER_ID) }),
+          expect.objectContaining({ game_code: 'recr', player_id: BigInt(USSR_PLAYER_ID) }),
+        ]),
+      }),
+    );
+  });
+
+  it('deletes previous ratings history before recalculating', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(GAME_ID), created_at: new Date('2026-07-20'), game_date: new Date('2026-07-20'), usa_player_id: BigInt(11), ussr_player_id: BigInt(22), game_winner: '1', game_code: 'R1', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ gameWinner: '2' }), 1, 'admin@example.com');
+
+    expect(txDeleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { game_result_id: { in: expect.arrayContaining([BigInt(GAME_ID)]) } },
+      }),
+    );
+  });
+
+  it('creates a new game with calculated ratings on insert', async () => {
+    const txCreate = db.transactionClient.game_results.create as jest.Mock;
+
+    await service.recreateGame(recreation({ oldId: '', insert: true, gameDate: '2026-07-20' }), 1, 'admin@example.com');
+
+    expect(calculateRating).toHaveBeenCalledWith({
+      usaPlayerId: BigInt(USA_PLAYER_ID),
+      ussrPlayerId: BigInt(USSR_PLAYER_ID),
+      gameWinner: '1',
+      tournamentId: '7',
+      prismaTransaction: expect.any(Object),
+    });
+    expect(txCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          usa_previous_rating: 5578,
+          ussr_previous_rating: 5824,
+        }),
+      }),
+    );
+  });
+
+  it('creates two ratings_history entries for the inserted game', async () => {
+    await service.recreateGame(recreation({ oldId: '', insert: true, gameDate: '2026-07-20' }), 1, 'admin@example.com');
+
+    expect(txCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({ player_id: BigInt(USA_PLAYER_ID), rating: 5578 }),
+          expect.objectContaining({ player_id: BigInt(USSR_PLAYER_ID), rating: 5824 }),
+        ]),
+      }),
+    );
+  });
+
+  it('deletes ratings for the removed game and recalculates the remaining ones', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(2048), created_at: new Date('2026-07-21'), usa_player_id: BigInt(33), ussr_player_id: BigInt(44), game_winner: '2', game_code: 'R2', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ op: 'delete' }), 1, 'admin@example.com');
+
+    expect(txDeleteMany).toHaveBeenCalledTimes(2);
+    expect(calculateRating).toHaveBeenCalledTimes(1);
+  });
+
+  it('triggers full recreation when tournament changes to or from friendly', async () => {
+    db.transactionClient.game_results.findMany = jest.fn().mockResolvedValue([
+      { id: BigInt(GAME_ID), created_at: new Date('2026-07-20'), usa_player_id: BigInt(11), ussr_player_id: BigInt(22), game_winner: '1', game_code: 'R1', tournament_id: 7 },
+    ]);
+
+    await service.recreateGame(recreation({ tournamentId: '47' }), 1, 'admin@example.com');
+
+    expect(calculateRating).toHaveBeenCalled();
+    expect(txDeleteMany).toHaveBeenCalled();
   });
 });
