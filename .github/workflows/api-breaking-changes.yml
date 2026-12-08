@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main, gc-deploy]
 
+permissions:
+  pull-requests: write
+  contents: read
+
 env: &app-env
   DATABASE_URL: mysql://localhost:3306/dummy
   SECRET: ci-placeholder
