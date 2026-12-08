@@ -37,8 +37,8 @@ async function bootstrap() {
     ? process.env.CORS_ORIGINS.split(',').map(origin => origin.trim())
     : ['http://localhost:3000', 'http://localhost:3001'];
 
-  // Always allow production domain
-  allowedOrigins.push('https://www.twilight-struggle.com');
+  // Always allow production domain (apex + www)
+  allowedOrigins.push('https://twilight-struggle.com', 'https://www.twilight-struggle.com');
 
   const vercelDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*vercel\.app$/i;
   const cloudRunDomainRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*run\.app$/i;
