@@ -1314,3 +1314,645 @@ describe('ScheduleService.findFullNameById', () => {
     expect(service.findFullNameById(99n, players)).toBe('Unknown Player');
   });
 });
+
+// ── Integration: full tournament schedule flow ──────────────────────
+
+describe('ScheduleService integration — full tournament schedule', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  const player = (id: number, first: string, last: string, tld = 'US') => ({
+    id: BigInt(id),
+    first_name: first,
+    last_name: last,
+    countries: { tld_code: tld },
+  });
+
+  const scheduleEntry = (
+    id: number,
+    usaId: number,
+    ussrId: number,
+    dueDate: string,
+    gameResultsId: number | null,
+    gameDate: string | null = null,
+    gameWinner: string | null = null,
+  ) => ({
+    id,
+    game_code: `G${id}`,
+    due_date: new Date(dueDate),
+    game_results_id: gameResultsId,
+    random_sides: false,
+    best_of: null,
+    tournaments_id: TOURNAMENT_ID,
+    usa_player_id: BigInt(usaId),
+    ussr_player_id: BigInt(ussrId),
+    tournaments: { id: TOURNAMENT_ID, tournament_name: 'Season 16' },
+    users_schedule_usa_player_idTousers: player(usaId, `USA${usaId}`, `Last${usaId}`),
+    users_schedule_ussr_player_idTousers: player(ussrId, `USSR${ussrId}`, `Last${ussrId}`),
+    game_results: gameResultsId ? { game_winner: gameWinner, game_date: gameDate ? new Date(gameDate) : null } : null,
+  });
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('returns a complete tournament schedule with mixed played and unplayed games', async () => {
+    const schedules = [
+      scheduleEntry(1, 10, 20, '2026-03-01', 100, '2026-02-28', '1'),
+      scheduleEntry(2, 30, 40, '2026-03-15', null),
+      scheduleEntry(3, 10, 30, '2026-04-01', null),
+      scheduleEntry(4, 20, 40, '2026-02-15', 101, '2026-02-14', '2'),
+    ];
+
+    db.schedule.count.mockResolvedValue(4);
+    db.schedule.findMany.mockResolvedValue(schedules);
+
+    const result = await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(result.results).toHaveLength(4);
+    expect(result.totalRows).toBe(4);
+    expect(result.totalPages).toBe(1);
+
+    const played = result.results.filter(r => r.gameResultsId !== null);
+    const unplayed = result.results.filter(r => r.gameResultsId === null);
+    expect(played).toHaveLength(2);
+    expect(unplayed).toHaveLength(2);
+  });
+
+  it('sorts fullSchedule with unplayed games first by due_date, then played by game_date', async () => {
+    const schedules = [
+      scheduleEntry(1, 10, 20, '2026-03-01', 100, '2026-02-28', '1'),
+      scheduleEntry(2, 30, 40, '2026-04-15', null),
+      scheduleEntry(3, 10, 30, '2026-03-15', null),
+      scheduleEntry(4, 20, 40, '2026-02-15', 101, '2026-02-10', '2'),
+      scheduleEntry(5, 10, 40, '2026-05-01', null),
+    ];
+
+    db.schedule.count.mockResolvedValue(5);
+    db.schedule.findMany.mockResolvedValue(schedules);
+
+    const result = await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      fullSchedule: true,
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(result.results).toHaveLength(5);
+
+    const unplayed = result.results.filter(r => r.gameResultsId === null);
+    const played = result.results.filter(r => r.gameResultsId !== null);
+
+    expect(unplayed).toHaveLength(3);
+    expect(played).toHaveLength(2);
+
+    expect(unplayed[0].dueDate).toBe(new Date('2026-03-15').toISOString());
+    expect(unplayed[1].dueDate).toBe(new Date('2026-04-15').toISOString());
+    expect(unplayed[2].dueDate).toBe(new Date('2026-05-01').toISOString());
+
+    expect(played[0].gameDate).toBe(new Date('2026-02-10').toISOString());
+    expect(played[1].gameDate).toBe(new Date('2026-02-28').toISOString());
+  });
+
+  it('paginates fullSchedule after sorting', async () => {
+    const schedules = Array.from({ length: 10 }, (_, i) =>
+      scheduleEntry(i + 1, 10, 20, `2026-03-${String(i + 1).padStart(2, '0')}`, null),
+    );
+
+    db.schedule.count.mockResolvedValue(10);
+    db.schedule.findMany.mockResolvedValue(schedules);
+
+    const page1 = await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      fullSchedule: true,
+      page: 1,
+      pageSize: 3,
+    });
+
+    expect(page1.results).toHaveLength(3);
+    expect(page1.totalPages).toBe(4);
+    expect(page1.results[0].id).toBe('1');
+    expect(page1.results[2].id).toBe('3');
+
+    const page2 = await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      fullSchedule: true,
+      page: 2,
+      pageSize: 3,
+    });
+
+    expect(page2.results).toHaveLength(3);
+    expect(page2.results[0].id).toBe('4');
+  });
+
+  it('filters by userId across both USA and USSR slots', async () => {
+    const schedules = [
+      scheduleEntry(1, 10, 20, '2026-03-01', null),
+      scheduleEntry(2, 30, 10, '2026-03-15', null),
+      scheduleEntry(3, 20, 30, '2026-04-01', null),
+    ];
+
+    db.schedule.count.mockResolvedValue(2);
+    db.schedule.findMany.mockResolvedValue([schedules[0], schedules[1]]);
+
+    const result = await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      userId: 10,
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(result.results).toHaveLength(2);
+    expect(db.schedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: [{ usa_player_id: 10 }, { ussr_player_id: 10 }],
+            }),
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it('filters missingGames to only unplayed schedules', async () => {
+    db.schedule.count.mockResolvedValue(3);
+    db.schedule.findMany.mockResolvedValue([]);
+
+    await service.getSchedules({
+      tournamentIds: [String(TOURNAMENT_ID)],
+      missingGames: true,
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(db.schedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([{ game_results_id: null }]),
+        }),
+      }),
+    );
+  });
+});
+
+// ── Integration: multi-tournament schedule resolution ───────────────
+
+describe('ScheduleService integration — multi-tournament resolution', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('resolves parent tournaments when user has schedules in child tournaments', async () => {
+    db.schedule.findMany.mockResolvedValue([
+      { tournaments_id: 100 },
+      { tournaments_id: 101 },
+    ]);
+    db.tournaments.findMany.mockResolvedValue([
+      { id: 100, parent_id: 50 },
+      { id: 101, parent_id: 50 },
+    ]);
+
+    const result = await service.getTournamentIdsWithSchedulesForUser(10);
+
+    expect(result.has(100)).toBe(true);
+    expect(result.has(101)).toBe(true);
+    expect(result.has(50)).toBe(true);
+    expect(result.size).toBe(3);
+  });
+
+  it('does not duplicate parent when already in the schedule set', async () => {
+    db.schedule.findMany.mockResolvedValue([
+      { tournaments_id: 50 },
+      { tournaments_id: 100 },
+    ]);
+    db.tournaments.findMany.mockResolvedValue([
+      { id: 50, parent_id: null },
+      { id: 100, parent_id: 50 },
+    ]);
+
+    const result = await service.getTournamentIdsWithSchedulesForUser(10);
+
+    expect(result.size).toBe(2);
+    expect(result.has(50)).toBe(true);
+    expect(result.has(100)).toBe(true);
+  });
+
+  it('handles tournaments without parent_id', async () => {
+    db.schedule.findMany.mockResolvedValue([
+      { tournaments_id: 7 },
+      { tournaments_id: 8 },
+    ]);
+    db.tournaments.findMany.mockResolvedValue([
+      { id: 7, parent_id: null },
+      { id: 8, parent_id: null },
+    ]);
+
+    const result = await service.getTournamentIdsWithSchedulesForUser(10);
+
+    expect(result.size).toBe(2);
+  });
+});
+
+// ── Integration: tournament filtering by schedule existence ─────────
+
+describe('ScheduleService integration — filterTournamentsBySchedule', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('filters tournaments to only those with unplayed schedules for the user', async () => {
+    db.schedule.findMany.mockResolvedValue([
+      { tournaments_id: 7 },
+      { tournaments_id: 9 },
+    ]);
+
+    const tournaments = [
+      { id: '7', tournament_name: 'Season 16' } as any,
+      { id: '8', tournament_name: 'Season 17' } as any,
+      { id: '9', tournament_name: 'Season 18' } as any,
+    ];
+
+    const result = await service.filterTournamentsBySchedule(tournaments, 10);
+
+    expect(result).toHaveLength(2);
+    expect(result.map(t => t.id)).toEqual(['7', '9']);
+  });
+
+  it('returns empty when user has no unplayed schedules', async () => {
+    db.schedule.findMany.mockResolvedValue([]);
+
+    const tournaments = [
+      { id: '7', tournament_name: 'Season 16' } as any,
+      { id: '8', tournament_name: 'Season 17' } as any,
+    ];
+
+    const result = await service.filterTournamentsBySchedule(tournaments, 10);
+
+    expect(result).toHaveLength(0);
+  });
+
+  it('queries with the correct filters: user, tournaments, and unplayed', async () => {
+    db.schedule.findMany.mockResolvedValue([]);
+
+    const tournaments = [{ id: '7', tournament_name: 'Season 16' } as any];
+
+    await service.filterTournamentsBySchedule(tournaments, 10);
+
+    expect(db.schedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: [{ usa_player_id: 10 }, { ussr_player_id: 10 }],
+            }),
+            expect.objectContaining({
+              tournaments_id: { in: [7] },
+            }),
+            { game_results_id: null },
+          ]),
+        }),
+        distinct: ['tournaments_id'],
+      }),
+    );
+  });
+});
+
+// ── Integration: upcoming schedules with date ranges ────────────────
+
+describe('ScheduleService integration — upcoming schedules date ranges', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('returns schedules within the day range when includePast is false', async () => {
+    const now = new Date();
+    const futureDate = new Date(now);
+    futureDate.setDate(futureDate.getDate() + 5);
+
+    db.schedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        game_code: 'R1',
+        due_date: futureDate,
+        users_schedule_usa_player_idTousers: {
+          id: 10n,
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          email: 'ada@example.com',
+          playdek_name: 'ada_pdk',
+          cities: { timeZoneId: 'Europe/London' },
+        },
+        users_schedule_ussr_player_idTousers: {
+          id: 20n,
+          first_name: 'Alan',
+          last_name: 'Turing',
+          email: 'alan@example.com',
+          playdek_name: 'alan_pdk',
+          cities: { timeZoneId: 'America/New_York' },
+        },
+      },
+    ]);
+
+    const result = await service.getUpcomingSchedules(TOURNAMENT_ID, 15, false);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].nameUsa).toBe('Ada Lovelace');
+    expect(result[0].nameUssr).toBe('Alan Turing');
+    expect(result[0].gameCode).toBe('R1');
+  });
+
+  it('includes past schedules when includePast is true', async () => {
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 10);
+
+    db.schedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        game_code: 'R1',
+        due_date: pastDate,
+        users_schedule_usa_player_idTousers: null,
+        users_schedule_ussr_player_idTousers: null,
+      },
+    ]);
+
+    const result = await service.getUpcomingSchedules(TOURNAMENT_ID, 30, true);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].nameUsa).toBe('');
+    expect(result[0].nameUssr).toBe('');
+  });
+});
+
+// ── Integration: forfeited players across tournaments ───────────────
+
+describe('ScheduleService integration — forfeited players multi-tournament', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('aggregates forfeited players across multiple tournaments', async () => {
+    db.tournament_registration.findMany.mockResolvedValue([
+      {
+        users: { id: 10n, first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' },
+        tournaments: { tournament_name: 'Season 15' },
+      },
+      {
+        users: { id: 10n, first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' },
+        tournaments: { tournament_name: 'Season 16' },
+      },
+      {
+        users: { id: 20n, first_name: 'Alan', last_name: 'Turing', email: 'alan@example.com' },
+        tournaments: { tournament_name: 'Season 16' },
+      },
+    ]);
+
+    const result: any[] = await service.getForfeitedPlayers();
+
+    expect(result).toHaveLength(2);
+
+    const ada = result.find(r => r.id === '10');
+    expect(ada.totalForfeits).toBe(2);
+    expect(ada.tournamentNames).toBe('Season 15, Season 16');
+
+    const alan = result.find(r => r.id === '20');
+    expect(alan.totalForfeits).toBe(1);
+    expect(alan.tournamentNames).toBe('Season 16');
+  });
+
+  it('returns tournament-specific forfeited players', async () => {
+    db.tournament_registration.findMany.mockResolvedValue([
+      {
+        users: { id: 10n, first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' },
+        tournaments: { tournament_name: 'Season 16' },
+      },
+    ]);
+
+    const result = await service.getForfeitedPlayers(TOURNAMENT_ID);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual({
+      id: '10',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+    });
+  });
+});
+
+// ── Integration: overdue schedules with player data ─────────────────
+
+describe('ScheduleService integration — overdue schedules', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('returns overdue unplayed schedules with complete player info', async () => {
+    const overdueDate = new Date();
+    overdueDate.setDate(overdueDate.getDate() - 5);
+
+    db.schedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        game_code: 'R1',
+        due_date: overdueDate,
+        users_schedule_usa_player_idTousers: {
+          id: 10n,
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          email: 'ada@example.com',
+        },
+        users_schedule_ussr_player_idTousers: {
+          id: 20n,
+          first_name: 'Alan',
+          last_name: 'Turing',
+          email: 'alan@example.com',
+        },
+      },
+      {
+        id: 2,
+        game_code: 'R2',
+        due_date: new Date('2026-01-01'),
+        users_schedule_usa_player_idTousers: null,
+        users_schedule_ussr_player_idTousers: {
+          id: 30n,
+          first_name: 'Charles',
+          last_name: 'Babbage',
+          email: 'charles@example.com',
+        },
+      },
+    ]);
+
+    const result = await service.getOverdueSchedules(TOURNAMENT_ID);
+
+    expect(result).toHaveLength(2);
+
+    expect(result[0].gameCode).toBe('R1');
+    expect(result[0].usaPlayer.name).toBe('Ada Lovelace');
+    expect(result[0].usaPlayer.email).toBe('ada@example.com');
+    expect(result[0].ussrPlayer.name).toBe('Alan Turing');
+
+    expect(result[1].gameCode).toBe('R2');
+    expect(result[1].usaPlayer).toBeNull();
+    expect(result[1].ussrPlayer.name).toBe('Charles Babbage');
+  });
+});
+
+// ── Integration: reminder eligible schedules ────────────────────────
+
+describe('ScheduleService integration — reminder eligible schedules', () => {
+  let service: ScheduleService;
+  let db: ReturnType<typeof databaseDouble>;
+
+  beforeEach(async () => {
+    db = databaseDouble();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduleService,
+        { provide: DatabaseService, useValue: db },
+      ],
+    }).compile();
+
+    service = module.get<ScheduleService>(ScheduleService);
+  });
+
+  it('returns schedules eligible for reminders with full player and timezone data', async () => {
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + 3);
+
+    db.schedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        game_code: 'R1',
+        due_date: dueDate,
+        usa_player_id: 10n,
+        ussr_player_id: 20n,
+        users_schedule_usa_player_idTousers: {
+          id: 10n,
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          email: 'ada@example.com',
+          playdek_name: 'ada_pdk',
+          cities: { timeZoneId: 'Europe/London' },
+        },
+        users_schedule_ussr_player_idTousers: {
+          id: 20n,
+          first_name: 'Alan',
+          last_name: 'Turing',
+          email: 'alan@example.com',
+          playdek_name: 'alan_pdk',
+          cities: { timeZoneId: 'America/New_York' },
+        },
+      },
+    ]);
+
+    const range = { gte: new Date(), lte: new Date() };
+    const result = await service.getReminderEligibleSchedules(TOURNAMENT_ID, 'is_due', range);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].scheduleId).toBe(1);
+    expect(result[0].gameCode).toBe('R1');
+    expect(result[0].usaPlayer.name).toBe('Ada Lovelace');
+    expect(result[0].usaPlayer.email).toBe('ada@example.com');
+    expect(result[0].usaPlayer.playdekName).toBe('ada_pdk');
+    expect(result[0].usaPlayer.timezone).toBe('Europe/London');
+    expect(result[0].ussrPlayer.name).toBe('Alan Turing');
+    expect(result[0].ussrPlayer.timezone).toBe('America/New_York');
+  });
+
+  it('filters out schedules that already have a successful reminder sent', async () => {
+    db.schedule.findMany.mockResolvedValue([]);
+
+    const range = { gte: new Date(), lte: new Date() };
+    await service.getReminderEligibleSchedules(TOURNAMENT_ID, 'is_due', range);
+
+    expect(db.schedule.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          email_log: {
+            none: { email_type: 'is_due', success: true },
+          },
+        }),
+      }),
+    );
+  });
+});
