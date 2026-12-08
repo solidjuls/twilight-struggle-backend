@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Query, Body, HttpCode, HttpStatus, HttpException, UseGuards } from '@nestjs/common';
 import { EmailService, SMTPConfig } from './email.service';
-import { Public } from '../auth/decorators/auth.decorators';
+import { Public, USER_ROLES } from '../auth/decorators/auth.decorators';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import { TournamentsService } from '../tournaments/tournaments.service';
@@ -66,7 +66,7 @@ export class EmailController {
   @Post('test')
   @HttpCode(HttpStatus.OK)
   async sendTestEmail(@Body() testEmailDto: TestEmailDto, @CurrentUser() user: JwtPayloadDto) {
-    if (user.role !== 1) {
+    if (user.role !== USER_ROLES.SUPERADMIN) {
       throw new HttpException('Only superadmins can send test emails', HttpStatus.FORBIDDEN);
     }
 
@@ -98,7 +98,7 @@ export class EmailController {
   @Post('send')
   @HttpCode(HttpStatus.OK)
   async sendEmail(@Body() sendEmailDto: SendEmailDto, @CurrentUser() user: JwtPayloadDto) {
-    if (user.role !== 1) {
+    if (user.role !== USER_ROLES.SUPERADMIN) {
       throw new HttpException('Only superadmins can send emails', HttpStatus.FORBIDDEN);
     }
 

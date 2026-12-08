@@ -5,6 +5,7 @@ import * as crypto from 'crypto';
 import { DatabaseService } from '../database/database.service';
 import { EmailService, SMTPConfig } from '../email/email.service';
 import { LoginDto, AuthResponseDto, JwtPayloadDto, ResetPasswordDto } from './dto/auth.dto';
+import { USER_ROLES } from './decorators/auth.decorators';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
@@ -59,7 +60,7 @@ export class AuthService {
 
   async impersonate(email: string, impersonatorUser: any): Promise<{ user: AuthResponseDto; token: string }> {
     // Check if impersonator is superadmin
-    if (impersonatorUser.role !== 1) {
+    if (impersonatorUser.role !== USER_ROLES.SUPERADMIN) {
       throw new UnauthorizedException('Only superadmins can impersonate other users');
     }
 

@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { USER_ROLES } from '../auth/decorators/auth.decorators';
 import {
   GetSchedulesQueryDto,
   CreateScheduleDto,
@@ -181,7 +182,7 @@ export class ScheduleController {
   async addSchedule(@Body() body: { data: CreateScheduleDto }, @CurrentUser() user: JwtPayloadDto) {
     const { usa, ussr, t, d, gc, randomSides, best_of } = body.data;
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(t)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(t)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -206,7 +207,7 @@ export class ScheduleController {
   @Put('create-schedules-bulk')
   async addSchedulesBulk(@Body() body: { data: CreateScheduleDto[] }, @CurrentUser() user: JwtPayloadDto) {
     const tournamentId = body.data[0]?.t;
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -257,7 +258,7 @@ export class ScheduleController {
     const data = body.data;
     const tournamentId = 't' in data ? Number(data.t) : undefined;
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), tournamentId))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), tournamentId))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -293,7 +294,7 @@ export class ScheduleController {
       throw new HttpException('tournamentId query parameter is required', HttpStatus.BAD_REQUEST);
     }
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(tournamentId)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 

@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { USER_ROLES } from '../auth/decorators/auth.decorators';
 import { RecaptchaService } from '../recaptcha/recaptcha.service';
 import {
   GetUsersQueryDto,
@@ -66,7 +67,7 @@ export class UsersController {
     const parsedPage = Number(finalPage);
     const parsedPageSize = Number(finalPageSize);
 
-    const shouldIncludeEmail = includeEmail === 'true' && user && (user.role === 1 || user.role === 2);
+    const shouldIncludeEmail = includeEmail === 'true' && user && (user.role === USER_ROLES.SUPERADMIN || user.role === USER_ROLES.TOURNAMENT_ADMIN);
 
     return await this.usersService.getAllUsers({
       page: parsedPage,
@@ -167,7 +168,7 @@ export class UsersController {
     @Body() banData: BanUserDto,
     @CurrentUser() user: JwtPayloadDto,
   ) {
-    if (user.role !== 1 && user.role !== 2) {
+    if (user.role !== USER_ROLES.SUPERADMIN && user.role !== USER_ROLES.TOURNAMENT_ADMIN) {
       throw new HttpException(
         'Insufficient privileges to ban/unban users',
         HttpStatus.FORBIDDEN,

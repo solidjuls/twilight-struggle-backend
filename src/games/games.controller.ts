@@ -13,7 +13,7 @@ import {
 import { GamesService } from './games.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
-import { CurrentUser } from '../auth/decorators/auth.decorators';
+import { CurrentUser, USER_ROLES } from '../auth/decorators/auth.decorators';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import {
   GetGamesQueryDto,
@@ -29,8 +29,6 @@ import { ScheduleService } from 'src/schedule/schedule.service';
 import { PlayoffsService } from 'src/playoffs/playoffs.service';
 import { UsersService } from 'src/users/users.service';
 import { TournamentsService } from 'src/tournaments/tournaments.service';
-
-const SUPERADMIN_ROLE = 1;
 
 @Controller('games')
 @UseGuards(JwtAuthGuard)
@@ -271,13 +269,11 @@ export class GamesController {
     const gameId = BigInt(id);
     const tournamentId = await this.gamesService.getTournamentIdForGame(gameId);
 
-    const isTournamentAdmin = await this.tournamentsService.isUserAdminForTournament(
+    if (user?.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(
       user?.role,
       user?.id?.toString(),
       tournamentId ?? undefined,
-    );
-
-    if (!isTournamentAdmin) {
+    ))) {
       throw new HttpException('You are not admin of this tournament', HttpStatus.FORBIDDEN);
     }
 

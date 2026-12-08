@@ -3,6 +3,7 @@ import { DatabaseService } from '../database/database.service';
 import { TournamentDto, RegisteredPlayerDto } from './dto/tournament.dto';
 import { ScheduleDto } from 'src/schedule/dto/schedule.dto';
 import { ShrkbotService } from 'src/shrkbot/shrkbot.service';
+import { USER_ROLES } from 'src/auth/decorators/auth.decorators';
 
 @Injectable()
 export class TournamentsService {
@@ -863,8 +864,8 @@ console.log("scheduleParsed", scheduleParsed);
     }
 
     // Check if user is authorized (superadmin or tournament admin)
-    const isSuperAdmin = user.role === 1; // SUPERADMIN role
-    const isAdmin = user.role === 2; // ADMIN role
+    const isSuperAdmin = user.role === USER_ROLES.SUPERADMIN;
+    const isAdmin = user.role === USER_ROLES.TOURNAMENT_ADMIN;
     const isTournamentAdmin = tournament.tournament_admins.some(
       admin => admin.userId.toString() === user.id.toString()
     );
