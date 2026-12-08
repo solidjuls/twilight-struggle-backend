@@ -47,8 +47,11 @@ jobs:
           fi
 
       # --- Generate base spec ---
+      - name: Discard build artifacts
+        run: git checkout -- . && git clean -fd
+
       - name: Checkout base branch
-        run: git checkout ${{ github.event.pull_request.base.sha }}
+        run: git checkout -f ${{ github.event.pull_request.base.sha }}
 
       - name: Install dependencies (base)
         run: npm ci || true
@@ -76,7 +79,7 @@ jobs:
       - name: Read current version
         id: current
         run: |
-          git checkout ${{ github.head_ref }}
+          git checkout -f ${{ github.head_ref }}
           VERSION=$(node -e "console.log(require('./api-version.json').version)")
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
