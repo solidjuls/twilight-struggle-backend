@@ -74,10 +74,13 @@ jobs:
       # --- Compare & version bump ---
       - name: Install oasdiff
         run: |
-          # oasdiff releases use capitalized OS names: Linux, Darwin
-          OS=$(uname -s)
+          # Get latest version from GitHub API
+          VERSION=$(curl -sL "https://api.github.com/repos/oasdiff/oasdiff/releases/latest" | grep '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')
+          OS=$(uname -s | tr '[:upper:]' '[:lower:]')
           ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-          curl -sL "https://github.com/tufin/oasdiff/releases/latest/download/oasdiff_${OS}_${ARCH}.tar.gz" | tar xz -C /usr/local/bin oasdiff
+          # Darwin uses "all" instead of arch
+          if [ "$OS" = "darwin" ]; then ARCH="all"; fi
+          curl -sL "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_${OS}_${ARCH}.tar.gz" | tar xz -C /usr/local/bin oasdiff
 
       - name: Read current version
         id: current
