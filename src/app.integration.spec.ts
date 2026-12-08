@@ -117,6 +117,41 @@ describe('Public endpoints', () => {
     });
   });
 
+  describe('GET /api/standings', () => {
+    const standingsStub = () => ALL_PROVIDERS.find(p => p.provide === StandingsService)!.useValue.getStandings as jest.Mock;
+
+    it('returns standings data from the service', async () => {
+      const mockStandings = [
+        { userId: '10', name: 'Ada Lovelace', standingName: 'A', standingOrder: 1, playoffOrder: 1, winRate: 0.8, sos: 0.5, gamesWon: 4, gamesLost: 1, gamesTied: 0, tldCode: 'GB' },
+        { userId: '20', name: 'Alan Turing', standingName: 'A', standingOrder: 2, playoffOrder: 2, winRate: 0.2, sos: 0.7, gamesWon: 1, gamesLost: 4, gamesTied: 0, tldCode: 'US' },
+      ];
+      standingsStub().mockResolvedValueOnce(mockStandings);
+
+      const res = await request(app.getHttpServer())
+        .get('/api/standings?id=7')
+        .expect(200);
+
+      expect(res.body).toEqual(mockStandings);
+      expect(standingsStub()).toHaveBeenCalledWith('7', undefined);
+    });
+
+    it('forwards the division query param to the service', async () => {
+      standingsStub().mockResolvedValueOnce([]);
+
+      await request(app.getHttpServer())
+        .get('/api/standings?id=7&division=East')
+        .expect(200);
+
+      expect(standingsStub()).toHaveBeenCalledWith('7', 'East');
+    });
+
+    it('returns 500 when tournament id is missing', async () => {
+      await request(app.getHttpServer())
+        .get('/api/standings')
+        .expect(500);
+    });
+  });
+
   describe('validation errors return 400', () => {
     it('GET /api/games/top/abc → 400', async () => {
       await request(app.getHttpServer()).get('/api/games/top/abc').expect(400);
