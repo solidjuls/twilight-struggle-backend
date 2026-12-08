@@ -32,7 +32,7 @@ ENV_VARS=(
 
 if [[ "${ENV}" == "prod" ]]; then
   ENV_VARS+=(
-    "NEXT_PUBLIC_API_URL=https://twilight-struggle-backend-9hb8t12ud-solidjuls-projects.vercel.app/api"
+    "NEXT_PUBLIC_API_URL=https://twilight-struggle-backend-prod-346529809697.us-central1.run.app/api"
     "NEXT_PUBLIC_URL=https://twilight-struggle.com"
     "CORS_ORIGINS=https://twilight-struggle.com"
     "SHRKBOT_API_URL=https://shrkbot.com/api/twilight-struggle/v1"
