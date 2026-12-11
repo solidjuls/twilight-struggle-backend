@@ -33,6 +33,7 @@ import { RatingController } from './rating/rating.controller';
 import { RatingService } from './rating/rating.service';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RecaptchaService } from './recaptcha/recaptcha.service';
+import { BestOfService } from './best-of/best-of.service';
 
 const ALL_CONTROLLERS = [
   AppController, AuthController, GamesController, CountriesController,
@@ -57,6 +58,7 @@ const ALL_PROVIDERS = [
   { provide: StandingsService, useValue: { getStandings: jest.fn().mockResolvedValue([]) } },
   { provide: RatingService, useValue: {} },
   { provide: RecaptchaService, useValue: { verify: jest.fn().mockResolvedValue(undefined) } },
+  { provide: BestOfService, useValue: {} },
 ];
 
 class FakeJwtStrategy extends PassportStrategy(Strategy, 'jwt') {

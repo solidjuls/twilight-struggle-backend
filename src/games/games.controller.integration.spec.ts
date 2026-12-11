@@ -7,6 +7,7 @@ import { ScheduleService } from '../schedule/schedule.service';
 import { PlayoffsService } from '../playoffs/playoffs.service';
 import { UsersService } from '../users/users.service';
 import { TournamentsService } from '../tournaments/tournaments.service';
+import { BestOfService } from '../best-of/best-of.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 describe('GamesController (HTTP)', () => {
@@ -24,6 +25,7 @@ describe('GamesController (HTTP)', () => {
         { provide: PlayoffsService, useValue: {} },
         { provide: UsersService, useValue: {} },
         { provide: TournamentsService, useValue: {} },
+        { provide: BestOfService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
