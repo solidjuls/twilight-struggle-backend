@@ -16,6 +16,7 @@ import { UsersService } from '../users/users.service';
 import { TournamentsService } from 'src/tournaments/tournaments.service';
 import {
   CreatePlayoffBracketResultDto,
+  PlayoffBracketFullResponseDto,
   PlayoffBracketResponseDto,
   PlayoffEntryDto,
   PlayoffSummaryDto,
@@ -109,13 +110,13 @@ export class PlayoffsController {
 
   /**
    * GET /api/playoffs/:tournamentId
-   * Returns the playoff bracket for a tournament.
+   * Returns the bracket config + entries for a tournament.
    */
   @Get(':tournamentId')
   @Public()
   async getPlayoffBracket(
     @Param('tournamentId') tournamentId: string,
-  ): Promise<PlayoffBracketResponseDto[]> {
+  ): Promise<PlayoffBracketFullResponseDto> {
     const id = parseInt(tournamentId, 10);
     if (isNaN(id)) {
       throw new HttpException(
@@ -123,7 +124,7 @@ export class PlayoffsController {
         HttpStatus.BAD_REQUEST,
       );
     }
-    return await this.playoffsService.getPlayoffBracket(id);
+    return await this.playoffsService.getPlayoffBracketFull(id);
   }
 
   /**

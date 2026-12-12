@@ -199,6 +199,7 @@ model tournaments {
   waitlist                Boolean?
   type                    tournaments_type
   parent_id               Int?
+  bracket_config          Json?
   game_results            game_results[]
   playoff_bracket         playoff_bracket[]
   schedule                schedule[]
@@ -268,16 +269,16 @@ model standings {
 
 model hall_of_fame {
   id                                  BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
-  season                              String    @db.VarChar(20)
+  season                              String    @db.VarChar(255)
   league_type                         String    @db.VarChar(50)
   link                                String?   @db.VarChar(255)
   players                             Int?
   winner_id                           BigInt    @db.UnsignedBigInt
   second_id                           BigInt?   @db.UnsignedBigInt
   third_id                            BigInt?   @db.UnsignedBigInt
-  flag1                               String?   @db.Char(3)
-  flag2                               String?   @db.Char(3)
-  flag3                               String?   @db.Char(3)
+  flag1                               String?   @db.Char(4)
+  flag2                               String?   @db.Char(4)
+  flag3                               String?   @db.Char(4)
   created_at                          DateTime? @default(now()) @db.DateTime(0)
   updated_at                          DateTime? @default(now()) @db.DateTime(0)
   users_hall_of_fame_winner_idTousers users     @relation("hall_of_fame_winner_idTousers", fields: [winner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "hall_of_fame_ibfk_1")
@@ -296,6 +297,7 @@ model playoff_bracket {
   tournament_id Int?
   id            Int          @id @default(autoincrement())
   seed          Int?
+  best_of_games Int?
   winnerUserId  Boolean      @default(dbgenerated("b'0'")) @db.Bit(1)
   tournaments   tournaments? @relation(fields: [tournament_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_playoff_tournament")
   users         users?       @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_playoff_user")
