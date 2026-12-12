@@ -6,6 +6,19 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
+// APP_SECRETS — GCP Secret Manager free tier allows only 6 secret versions total.
+// We have 2 environments (test + prod) × 3 secrets each = 6, so three sensitive values
+// (SMTP_PWD_JUNTA, SHRKBOT_API_KEY, TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET) are packed
+// into a single JSON secret and unpacked here at startup before any service reads them.
+// To add a new secret: add it to the APP_SECRETS JSON in GCP and to this block.
+if (process.env.APP_SECRETS) {
+  const s = JSON.parse(process.env.APP_SECRETS);
+  if (s.SMTP_PWD_JUNTA) process.env.SMTP_PWD_JUNTA = s.SMTP_PWD_JUNTA;
+  if (s.SHRKBOT_API_KEY) process.env.SHRKBOT_API_KEY = s.SHRKBOT_API_KEY;
+  if (s.TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET)
+    process.env.TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET = s.TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET;
+}
+
 async function bootstrap() {
   console.log('DATABASE_URL is set:', !!process.env.DATABASE_URL);
   console.log('DATABASE_URL length:', process.env.DATABASE_URL?.length);

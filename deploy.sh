@@ -50,12 +50,15 @@ fi
 # ─── Secret Manager mappings ─────────────────────────────────
 # Format: ENV_VAR_NAME=secret-name:version
 # Cloud Run resolves these to env vars at runtime — no code changes needed
+#
+# GCP Secret Manager free tier = 6 secret versions max (across ALL envs).
+# 2 envs × 3 secrets = 6. APP_SECRETS is a JSON blob combining SMTP_PWD_JUNTA,
+# SHRKBOT_API_KEY, and TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET — unpacked in main.ts.
+# Do NOT add new secrets here without removing others or raising the limit.
 SECRETS=(
   "DATABASE_URL=${ENV}-DATABASE_URL:latest"
   "JWT_SECRET=${ENV}-JWT_SECRET:latest"
-  "SMTP_PWD_JUNTA=${ENV}-SMTP_PWD_JUNTA:latest"
-  "TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET=${ENV}-TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET:latest"
-  "SHRKBOT_API_KEY=${ENV}-SHRKBOT_API_KEY:latest"
+  "APP_SECRETS=${ENV}-APP_SECRETS:latest"
 )
 
 # ─── Build --set-env-vars and --set-secrets flags ────────────
