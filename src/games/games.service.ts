@@ -103,7 +103,7 @@ export class GamesService {
           usaRatingDifference,
           ussrRatingDifference,
           tournamentName: game.tournaments?.tournament_name || 'Unknown',
-          tournamentId: game.tournaments?.id.toString() || '',
+          tournamentId: game.tournaments?.id?.toString() || '',
           game_code: game.game_code,
           reported_at: game.game_date,
           gameWinner: game.game_winner,
