@@ -328,6 +328,7 @@ export class GamesService {
           usa_player_id: BigInt(data.usaPlayerId),
           ussr_player_id: BigInt(data.ussrPlayerId),
           tournament_id: Number(data.tournamentId),
+          ...(data.gameCode ? { game_code: data.gameCode } : {}),
           game_date: dateNow,
         },
       });
