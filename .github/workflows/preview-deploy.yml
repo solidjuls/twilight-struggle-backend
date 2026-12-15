@@ -13,6 +13,10 @@ env:
 jobs:
   deploy-preview:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     env:
       SERVICE_NAME: twilight-struggle-backend-pr-${{ github.event.number }}
 
