@@ -103,7 +103,7 @@ export class GamesService {
           usaRatingDifference,
           ussrRatingDifference,
           tournamentName: game.tournaments?.tournament_name || 'Unknown',
-          tournamentId: game.tournaments?.id.toString() || '',
+          tournamentId: game.tournaments?.id?.toString() || '',
           game_code: game.game_code,
           reported_at: game.game_date,
           gameWinner: game.game_winner,
@@ -328,6 +328,7 @@ export class GamesService {
           usa_player_id: BigInt(data.usaPlayerId),
           ussr_player_id: BigInt(data.ussrPlayerId),
           tournament_id: Number(data.tournamentId),
+          ...(data.gameCode ? { game_code: data.gameCode } : {}),
           game_date: dateNow,
         },
       });
