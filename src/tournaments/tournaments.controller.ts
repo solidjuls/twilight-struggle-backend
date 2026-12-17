@@ -25,7 +25,7 @@ import {
   CreateSubtournamentDto
 } from './dto/tournament.dto';
 import { Public } from '../auth/decorators/public.decorator';
-import { CurrentUser } from '../auth/decorators/auth.decorators';
+import { CurrentUser, USER_ROLES } from '../auth/decorators/auth.decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import { UsersService } from 'src/users/users.service';
@@ -92,7 +92,7 @@ export class TournamentsController {
       throw new HttpException('Missing tournament ID', HttpStatus.BAD_REQUEST);
     }
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -108,7 +108,7 @@ export class TournamentsController {
 
   @Patch()
   async createTournament(@Body() body: CreateTournamentDto, @CurrentUser() user: JwtPayloadDto) {
-    if (user.role !== 1) {
+    if (user.role !== USER_ROLES.SUPERADMIN) {
       throw new HttpException('Only superadmins can create tournaments', HttpStatus.FORBIDDEN);
     }
 
@@ -136,7 +136,7 @@ export class TournamentsController {
       throw new HttpException('Invalid or missing ID', HttpStatus.BAD_REQUEST);
     }
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), Number(id)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -188,7 +188,7 @@ export class TournamentsController {
       throw new HttpException('Registration ID is required', HttpStatus.BAD_REQUEST);
     }
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), parseInt(tournamentId)))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), parseInt(tournamentId)))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -390,7 +390,7 @@ export class TournamentsController {
       throw new HttpException('Invalid tournament ID', HttpStatus.BAD_REQUEST);
     }
 
-    if (user.role !== 1 && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), id))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(user.role, user.id.toString(), id))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 
@@ -443,8 +443,8 @@ export class TournamentsController {
     }
 
     const parsedTournamentId = Number(tournamentId);
-    const isSuperAdmin = user?.role === 1;
-    const isAdmin = user?.role === 2;
+    const isSuperAdmin = user?.role === USER_ROLES.SUPERADMIN;
+    const isAdmin = user?.role === USER_ROLES.TOURNAMENT_ADMIN;
     const isTournamentAdmin = await this.tournamentsService.isUserAdminForTournament(
       user?.role,
       user?.id?.toString(),
@@ -497,7 +497,7 @@ export class TournamentsController {
 
   @Post('migrate')
   async migrateRegistrationUserIds(@CurrentUser() user: JwtPayloadDto) {
-    if (user.role !== 1) {
+    if (user.role !== USER_ROLES.SUPERADMIN) {
       throw new HttpException('Only superadmins can run migrations', HttpStatus.FORBIDDEN);
     }
 

@@ -13,7 +13,7 @@ import {
 import { GamesService } from './games.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
-import { CurrentUser } from '../auth/decorators/auth.decorators';
+import { CurrentUser, USER_ROLES } from '../auth/decorators/auth.decorators';
 import { JwtPayloadDto } from '../auth/dto/auth.dto';
 import {
   GetGamesQueryDto,
@@ -22,15 +22,12 @@ import {
   SubmitGameRequestDto,
   RecreateGameDto,
   GetGameChartQueryDto,
-  SubmitGameDto,
-  SeedType,
 } from './dto/game.dto';
 import { ScheduleService } from 'src/schedule/schedule.service';
 import { PlayoffsService } from 'src/playoffs/playoffs.service';
 import { UsersService } from 'src/users/users.service';
 import { TournamentsService } from 'src/tournaments/tournaments.service';
-
-const SUPERADMIN_ROLE = 1;
+import { BestOfService } from 'src/best-of/best-of.service';
 
 @Controller('games')
 @UseGuards(JwtAuthGuard)
@@ -40,8 +37,8 @@ export class GamesController {
     private readonly scheduleService: ScheduleService,
     private readonly playoffsService: PlayoffsService,
     private readonly usersService: UsersService,
-    private readonly tournamentsService: TournamentsService
-
+    private readonly tournamentsService: TournamentsService,
+    private readonly bestOfService: BestOfService,
   ) {}
 
   @Get()
@@ -140,91 +137,6 @@ export class GamesController {
     return game;
   }
 
-
-  getSeriesWinner(games: {
-    id: bigint;
-    usa_player_id: bigint;
-    ussr_player_id: bigint;
-    game_winner: string;
-}[], bestOf: number, player1Seed: SeedType, player2Seed: SeedType): bigint | null {
-    if (games.length === 0) return null;
-
-    const countWins = new Map<number, number>();
-    let tieCase = false
-    for (const game of games) {
-      if (game.game_winner === "1") {
-        const usaId = Number(game.usa_player_id)
-        countWins.set(usaId, (countWins.get(usaId) || 0) + 1)
-      }
-      if (game.game_winner === "2") {
-        const ussrId = Number(game.ussr_player_id)
-        countWins.set(ussrId, (countWins.get(ussrId) || 0) + 1)
-      }
-      if (game.game_winner === "3") {
-        tieCase = true
-      }
-    }
-
-    const neededToWin = Math.ceil(bestOf / 2);
-    let winnerId = null
-    for (const [key, value] of countWins) {
-      if (value === neededToWin) winnerId = key;
-    }
-
-    // if there is a tie, there's a winner if the higher seed has won 1 game
-    if (tieCase && games.length === 2 && !winnerId) {
-      console.log("special tie case!", countWins, countWins.entries.length)
-      if (countWins.size > 0) {
-        const [firstKey, firstValue] = countWins.entries().next().value
-        console.log("special tie inside", firstKey, firstValue)
-        // we check if winner is higher seed
-        if (Number(player1Seed.userId) === firstKey && player1Seed.seed < player2Seed.seed) {
-          return player1Seed.userId
-        }
-        if (Number(player2Seed.userId) === firstKey && player1Seed.seed > player2Seed.seed) {
-          return player2Seed.userId
-        }
-      }
-    }
-
-    // if no winner after 3 games, higher seed wins
-    if (games.length === 3 && !winnerId) {
-      console.log("higher seed wins!")
-      if (player1Seed.seed < player2Seed.seed) {
-        return player1Seed.userId
-      } else {
-        return player2Seed.userId
-      }
-    }
-    return winnerId;
-  }
-
-  async updateGamesScheduleWithBestOf(data: SubmitGameDto, due_date: Date, bestOf: number) {
-    // Check best_of_games
-    let winnerId = null;
-    if (bestOf > 1) {
-      // Select on game_results games 30 days old by tId, the 2 players
-      const games = await this.gamesService.getGameByUsers(BigInt(data.usaPlayerId), BigInt(data.ussrPlayerId), Number(data.tournamentId))
-      const player1Seed = await this.playoffsService.getSeedsFromPlayers(BigInt(data.usaPlayerId), Number(data.tournamentId))
-      const player2Seed = await this.playoffsService.getSeedsFromPlayers(BigInt(data.ussrPlayerId), Number(data.tournamentId))
-      const winnerId = this.getSeriesWinner(games, bestOf, player1Seed, player2Seed)
-
-      // if there's a winner considering BO
-      if (!winnerId) {
-        // create a new schedule with sides switched
-        this.scheduleService.addSchedulePlayers(
-          data.ussrPlayerId,
-          data.usaPlayerId,
-          Number(data.tournamentId),
-          due_date,
-          this.scheduleService.generateCode(),
-          bestOf,
-          false
-        )
-      }
-    }
-  }
-
   @Post('submit')
   async submitGame(@Body() submitGameRequest: SubmitGameRequestDto, @CurrentUser() user: JwtPayloadDto) {
     const data = submitGameRequest.data;
@@ -237,8 +149,16 @@ export class GamesController {
         scheduleId: Number(submitGameRequest.data.scheduleId),
       });
 
-      if (updatedSchedule.best_of) {
-        // this.updateGamesScheduleWithBestOf(data, updatedSchedule.due_date, updatedSchedule.best_of)
+      if (updatedSchedule.best_of && updatedSchedule.best_of > 1) {
+        await this.bestOfService.handlePostSubmission(
+          Number(submitGameRequest.data.scheduleId),
+          Number(result.id),
+          updatedSchedule.best_of,
+          data.usaPlayerId,
+          data.ussrPlayerId,
+          Number(data.tournamentId),
+          updatedSchedule.due_date,
+        );
       }
     }
     return result;
@@ -271,13 +191,11 @@ export class GamesController {
     const gameId = BigInt(id);
     const tournamentId = await this.gamesService.getTournamentIdForGame(gameId);
 
-    const isTournamentAdmin = await this.tournamentsService.isUserAdminForTournament(
+    if (user?.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentsService.isUserAdminForTournament(
       user?.role,
       user?.id?.toString(),
       tournamentId ?? undefined,
-    );
-
-    if (!isTournamentAdmin) {
+    ))) {
       throw new HttpException('You are not admin of this tournament', HttpStatus.FORBIDDEN);
     }
 

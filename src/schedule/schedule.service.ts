@@ -59,6 +59,7 @@ export class ScheduleService {
       due_date: true,
       random_sides: true,
       best_of: true,
+      bo_series_id: true,
       tournaments: {
         select: {
           tournament_name: true,
@@ -146,6 +147,7 @@ export class ScheduleService {
       gameCode: result.game_code,
       randomSides: result.random_sides,
       bestOf: result.best_of,
+      boSeriesId: result.bo_series_id || null,
       id: result.id.toString(),
       gameResultsId: result.game_results_id?.toString() || null,
       nameUsa: `${result.users_schedule_usa_player_idTousers?.first_name || ''} ${result.users_schedule_usa_player_idTousers?.last_name || ''}`,
@@ -325,6 +327,7 @@ export class ScheduleService {
     gc: string,
     bo: number | null,
     randomSides?: boolean,
+    boSeriesId?: string,
   ): Promise<ScheduleUpdateResult> {
 
     const schedule = await this.databaseService.schedule.create({
@@ -335,7 +338,8 @@ export class ScheduleService {
         ussr_player_id: BigInt(ussr),
         due_date: d,
         random_sides: randomSides,
-        best_of: Number(bo)
+        best_of: Number(bo),
+        bo_series_id: boSeriesId ?? null,
       }
     });
     return {

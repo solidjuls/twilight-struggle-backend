@@ -17,11 +17,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const endpoint = `${request.method} ${request.originalUrl}`;
 
-    logError(exception, endpoint);
-
     const status = exception instanceof HttpException
       ? exception.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
+
+    if (status !== HttpStatus.UNAUTHORIZED) {
+      logError(exception, endpoint);
+    }
 
     const message = exception instanceof HttpException
       ? exception.message

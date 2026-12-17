@@ -1,0 +1,122 @@
+name: Run Tests
+
+on:
+  pull_request:
+    branches: [main, gc-deploy]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env: &app-env
+  DATABASE_URL: mysql://localhost:3306/dummy
+  SECRET: ci-placeholder
+  TOKEN_SECRET: ci-placeholder
+  JWT_SECRET: ci-placeholder
+  TOKEN_RESET_PASSWORD_ENCRYPTION_SECRET: ci-placeholder
+  SMTP_USER_JUNTA: ci-placeholder
+  SMTP_PWD_JUNTA: ci-placeholder
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm run test
+        env: *app-env
+
+  secret-limit-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check GCP Secret Manager limit
+        id: check
+        run: |
+          # Count active (uncommented) secret mappings in deploy.sh
+          COUNT=$(grep -cE '^\s+"[A-Z_]+=\$\{ENV\}-' deploy.sh || echo 0)
+          echo "count=$COUNT" >> $GITHUB_OUTPUT
+          echo "limit=3" >> $GITHUB_OUTPUT
+
+          if [ "$COUNT" -gt 3 ]; then
+            echo "::warning file=deploy.sh::deploy.sh has $COUNT secrets per env ($((COUNT * 2)) total). GCP Secret Manager free tier allows 6 secret versions max (3 per env × 2 envs). Consider combining new secrets into APP_SECRETS."
+          else
+            echo "✅ deploy.sh has $COUNT secrets per env ($((COUNT * 2)) total) — within free tier limit (6)"
+          fi
+
+      - name: Warn on PR if over limit
+        if: steps.check.outputs.count > 3
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const count = Number('${{ steps.check.outputs.count }}');
+            const limit = Number('${{ steps.check.outputs.limit }}');
+            const body = [
+              `## ⚠️ GCP Secret Manager limit warning`,
+              ``,
+              `\`deploy.sh\` now has **${count} secrets per env** (${count * 2} total).`,
+              ``,
+              `The GCP Secret Manager free tier allows **6 secret versions** max (3 per env × 2 envs).`,
+              ``,
+              `> Consider combining new secrets into the \`APP_SECRETS\` JSON (parsed in \`src/main.ts\`) instead of adding new entries to the \`SECRETS\` array in \`deploy.sh\`.`,
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c =>
+              c.body.includes('GCP Secret Manager limit warning') && c.user.type === 'Bot'
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Dismiss warning if within limit
+        if: steps.check.outputs.count <= 3
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c =>
+              c.body.includes('GCP Secret Manager limit warning') && c.user.type === 'Bot'
+            );
+            if (existing) {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+              });
+            }

@@ -2,6 +2,7 @@ import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@
 import { Reflector } from '@nestjs/core';
 import { JwtPayloadDto } from '../dto/auth.dto';
 import { DatabaseService } from '../../database/database.service';
+import { USER_ROLES } from '../decorators/auth.decorators';
 
 @Injectable()
 export class AdminGuard implements CanActivate {
@@ -18,8 +19,7 @@ export class AdminGuard implements CanActivate {
       throw new ForbiddenException('User not authenticated');
     }
 
-    // Check if user is SUPERADMIN (role 1) or TOURNAMENT_ADMIN (role 2)
-    if (user.role === 1 || user.role === 2) {
+    if (user.role === USER_ROLES.SUPERADMIN || user.role === USER_ROLES.TOURNAMENT_ADMIN) {
       return true;
     }
 

@@ -2,6 +2,7 @@ import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import {
   CreatePlayoffBracketResultDto,
+  PlayoffBracketFullResponseDto,
   PlayoffBracketResponseDto,
   PlayoffEntryDto,
   PlayoffSummaryDto,
@@ -143,6 +144,14 @@ export class PlayoffsService {
       select: {
         id: true,
         tournament_name: true,
+        parent_id: true,
+        bracket_config: true,
+        parent: {
+          select: {
+            id: true,
+            tournament_name: true,
+          },
+        },
       },
       orderBy: { id: 'desc' },
     });
@@ -150,7 +159,29 @@ export class PlayoffsService {
     return playoffs.map((playoff) => ({
       id: playoff.id,
       name: playoff.tournament_name,
+      parentTournamentId: playoff.parent_id,
+      parentTournamentName: playoff.parent?.tournament_name || null,
+      bracketConfig: playoff.bracket_config as any,
     }));
+  }
+
+  /**
+   * Returns the bracket config + entries for a tournament.
+   */
+  async getPlayoffBracketFull(
+    tournamentId: number,
+  ): Promise<PlayoffBracketFullResponseDto> {
+    const tournament = await this.databaseService.tournaments.findUnique({
+      where: { id: tournamentId },
+      select: { bracket_config: true },
+    });
+
+    const entries = await this.getPlayoffBracket(tournamentId);
+
+    return {
+      config: tournament?.bracket_config as any,
+      entries,
+    };
   }
 
   /**

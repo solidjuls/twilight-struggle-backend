@@ -63,12 +63,43 @@ export class CreatePlayoffBracketResultDto {
   schedulesCreated: number;
 }
 
+export class BracketConfigDto {
+  @ApiProperty({ description: 'Match container ID prefix' })
+  matchContainerPrefix: string;
+
+  @ApiProperty({ description: 'Round definitions' })
+  rounds: {
+    key: string;
+    title: string;
+    subtitle?: string;
+    slotIdPrefix: string;
+    slotIds: string[];
+  }[];
+}
+
 export class PlayoffSummaryDto {
   @ApiProperty({ description: 'Playoff tournament ID' })
   id: number;
 
   @ApiProperty({ description: 'Playoff tournament name' })
   name: string;
+
+  @ApiPropertyOptional({ description: 'Parent tournament ID' })
+  parentTournamentId: number | null;
+
+  @ApiPropertyOptional({ description: 'Parent tournament name' })
+  parentTournamentName: string | null;
+
+  @ApiPropertyOptional({ description: 'Bracket configuration' })
+  bracketConfig: BracketConfigDto | null;
+}
+
+export class PlayoffBracketFullResponseDto {
+  @ApiProperty({ description: 'Bracket configuration' })
+  config: BracketConfigDto;
+
+  @ApiProperty({ description: 'Bracket entries' })
+  entries: PlayoffBracketResponseDto[];
 }
 
 export class CreatePlayoffScheduleDto {

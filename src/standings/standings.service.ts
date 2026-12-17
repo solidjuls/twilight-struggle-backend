@@ -111,7 +111,7 @@ export class StandingsService {
         if (allPlayed) {
           // Use H2H as tiebreaker
           const cmpWithH2H = (a: StandingPlayer, b: StandingPlayer) =>
-            this.comparePlayersPlayoff(a, b, h2h, playerIds);
+            this.comparePlayersPlayoff(a, b, h2h);
           group.sort(cmpWithH2H);
         } else {
           // Skip H2H, use winRate → sos only
@@ -128,18 +128,12 @@ export class StandingsService {
     players.splice(0, players.length, ...sortedPlayers);
   }
 
-  private comparePlayersPlayoff(a: StandingPlayer, b: StandingPlayer, h2h: H2HMap, tiedPlayerIds?: string[]): number {
-    // Playoff order: winRate → H2H (if all tied played each other) → sos
+  private comparePlayersPlayoff(a: StandingPlayer, b: StandingPlayer, h2h: H2HMap): number {
+    // Playoff order: winRate → H2H → sos
     if (b.winRate !== a.winRate) {
       return b.winRate - a.winRate;
     }
-    
-    // Only apply H2H if all tied players have played against each other
-    if (tiedPlayerIds && tiedPlayerIds.length > 2 && !this.allPlayersPlayedEachOther(tiedPlayerIds, h2h)) {
-      // Skip H2H, go directly to sos
-      return b.sos - a.sos;
-    }
-    
+
     const aBeatsB = h2h[a.userId]?.[b.userId] || 0;
     const bBeatsA = h2h[b.userId]?.[a.userId] || 0;
     if (aBeatsB !== bBeatsA) {
@@ -310,38 +304,6 @@ export class StandingsService {
       if (opponents.length === 0) return;
       players[id].sos = opponents.reduce((acc, opp) => acc + players[opp].winRate, 0) / opponents.length;
     });
-
-    // Debug SoS calculations for specific players
-    const debugPlayerIds = ['1815', '2429'];
-    for (const playerId of debugPlayerIds) {
-      if (players[playerId]) {
-        const p = players[playerId];
-        // console.log(`\n========== SoS DEBUG for Player ${playerId} (${p.name}) ==========`);
-        // console.log(`Games: W=${p.gamesWon} L=${p.gamesLost} T=${p.gamesTied}`);
-        // console.log(`Win Rate: ${p.winRate} (${p.winRate * 100}%)`);
-        // console.log(`Opponents (${p.opponents.length} total):`);
-        
-        let sum = 0;
-        p.opponents.forEach((oppId, idx) => {
-          const opp = players[oppId];
-          if (opp) {
-            const oppTotal = opp.gamesWon + opp.gamesLost + opp.gamesTied;
-            // console.log(`  ${idx + 1}. Opponent ${oppId} (${opp.name})`);
-            // console.log(`     Games: W=${opp.gamesWon} L=${opp.gamesLost} T=${opp.gamesTied} (total=${oppTotal})`);
-            // console.log(`     Win Rate: ${opp.winRate} (${opp.winRate * 100}%)`);
-            // console.log(`     Running sum: ${sum} + ${opp.winRate} = ${sum + opp.winRate}`);
-            sum += opp.winRate;
-          }
-        });
-        
-        // console.log(`\nFinal SoS Calculation:`);
-        // console.log(`  Sum of opponent win rates: ${sum}`);
-        // console.log(`  Number of opponents: ${p.opponents.length}`);
-        // console.log(`  SoS = ${sum} / ${p.opponents.length} = ${p.sos}`);
-        // console.log(`  SoS (full precision): ${p.sos.toFixed(10)}`);
-        // console.log(`=================================================================\n`);
-      }
-    }
 
     // Filter out forfeit players and apply division filter
     const filteredPlayers = Object.values(players).filter(

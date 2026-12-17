@@ -10,9 +10,10 @@ import { EmailModule } from 'src/email/email.module';
 import { ShrkbotModule } from 'src/shrkbot/shrkbot.module';
 import { TournamentsModule } from 'src/tournaments/tournaments.module';
 import { TaskQueueModule } from 'src/task-queue/task-queue.module';
+import { BestOfModule } from 'src/best-of/best-of.module';
 
 @Module({
-  imports: [DatabaseModule, RatingModule, ScheduleModule, PlayoffsModule, EmailModule, UsersModule, ShrkbotModule, TournamentsModule, TaskQueueModule],
+  imports: [DatabaseModule, RatingModule, ScheduleModule, PlayoffsModule, EmailModule, UsersModule, ShrkbotModule, TournamentsModule, TaskQueueModule, BestOfModule],
   controllers: [GamesController],
   providers: [GamesService],
   exports: [GamesService],

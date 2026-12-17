@@ -16,6 +16,7 @@ import { UsersService } from '../users/users.service';
 import { TournamentsService } from 'src/tournaments/tournaments.service';
 import {
   CreatePlayoffBracketResultDto,
+  PlayoffBracketFullResponseDto,
   PlayoffBracketResponseDto,
   PlayoffEntryDto,
   PlayoffSummaryDto,
@@ -25,7 +26,7 @@ import {
   UpdatePlayoffWinnerDto,
   UpdatePlayoffWinnerResultDto,
 } from './dto/playoffs.dto';
-import { Public } from 'src/auth/decorators/auth.decorators';
+import { Public, USER_ROLES } from 'src/auth/decorators/auth.decorators';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
 import { JwtPayloadDto } from 'src/auth/dto/auth.dto';
@@ -60,7 +61,7 @@ export class PlayoffsController {
     @CurrentUser() user: JwtPayloadDto,
   ): Promise<CreatePlayoffBracketResultDto> {
     const tournamentId = body[0]?.tournamentId;
-    if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
     return await this.playoffsService.createPlayoffBracket(body);
@@ -76,7 +77,7 @@ export class PlayoffsController {
     @CurrentUser() user: JwtPayloadDto,
   ): Promise<UpdatePlayoffBracketResultDto> {
     const tournamentId = body[0]?.tournamentId;
-    if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
     return await this.playoffsService.updatePlayoffBracket(body);
@@ -91,7 +92,7 @@ export class PlayoffsController {
     @Body() body: UpdatePlayoffWinnerDto,
     @CurrentUser() user: JwtPayloadDto,
   ): Promise<UpdatePlayoffWinnerResultDto> {
-    if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, body.tournamentId))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, body.tournamentId))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
     return await this.playoffsService.updatePlayoffWinner(body);
@@ -109,13 +110,13 @@ export class PlayoffsController {
 
   /**
    * GET /api/playoffs/:tournamentId
-   * Returns the playoff bracket for a tournament.
+   * Returns the bracket config + entries for a tournament.
    */
   @Get(':tournamentId')
   @Public()
   async getPlayoffBracket(
     @Param('tournamentId') tournamentId: string,
-  ): Promise<PlayoffBracketResponseDto[]> {
+  ): Promise<PlayoffBracketFullResponseDto> {
     const id = parseInt(tournamentId, 10);
     if (isNaN(id)) {
       throw new HttpException(
@@ -123,7 +124,7 @@ export class PlayoffsController {
         HttpStatus.BAD_REQUEST,
       );
     }
-    return await this.playoffsService.getPlayoffBracket(id);
+    return await this.playoffsService.getPlayoffBracketFull(id);
   }
 
   /**
@@ -137,7 +138,7 @@ export class PlayoffsController {
   ): Promise<CreatePlayoffScheduleResultDto> {
     const { usaPlayerId, ussrPlayerId, usaSeed, ussrSeed, tournamentId, randomSides, bo, due_date } = body;
 
-    if (user.role !== 1 && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
+    if (user.role !== USER_ROLES.SUPERADMIN && !(await this.tournamentService.isUserAdminForTournament(user.role, user.id, tournamentId))) {
       throw new HttpException('Insufficient permissions', HttpStatus.FORBIDDEN);
     }
 

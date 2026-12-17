@@ -19,6 +19,9 @@ export class ScheduleDto {
   @ApiPropertyOptional({ description: 'Best of series length', nullable: true })
   bestOf?: number | null;
 
+  @ApiPropertyOptional({ description: 'Best of series identifier', nullable: true })
+  boSeriesId?: string | null;
+
   @ApiProperty({ description: 'Game code identifier' })
   gameCode: string;
 
@@ -248,6 +251,9 @@ export class ScheduleUpdateResult {
 
   @ApiPropertyOptional({ description: 'Best of series length', nullable: true })
   best_of: number | null;
+
+  @ApiPropertyOptional({ description: 'Best of series identifier', nullable: true })
+  bo_series_id: string | null;
 }
 
 export class ScheduleListResponse {
